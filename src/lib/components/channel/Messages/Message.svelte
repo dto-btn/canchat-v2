@@ -89,7 +89,7 @@
 					class="flex gap-1 rounded-lg bg-white dark:bg-gray-850 shadow-md p-0.5 border border-gray-100 dark:border-gray-800"
 				>
 					<ReactionPicker
-						on:click={() => {
+						onOpen={() => {
 							showButtons = true;
 						}}
 						onClose={() => (showButtons = false)}

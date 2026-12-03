@@ -426,7 +426,7 @@
 											<div class=" absolute -top-1 -right-1">
 												<button
 													aria-label={$i18n.t('Remove File')}
-													class=" bg-gray-400 text-white border border-white rounded-full group-hover:visible invisible transition"
+													class="bg-gray-400 text-white border border-white rounded-full opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition"
 													type="button"
 													on:click={() => {
 														files.splice(fileIdx, 1);

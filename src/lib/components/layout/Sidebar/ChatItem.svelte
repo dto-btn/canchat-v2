@@ -54,6 +54,7 @@
 	let chat: any = null;
 
 	let mouseOver = false;
+	let focusWithin = false;
 	let draggable = false;
 	let buttonID = '';
 
@@ -288,9 +289,9 @@
 				]
 			}}
 		>
+			<!-- svelte-ignore a11y-no-static-element-interactions -->
 			<div
-				role="group"
-				class=" w-full flex justify-between rounded-lg px-[11px] py-[6px]
+				class="group relative w-full flex justify-between rounded-lg px-[11px] py-[6px]
 				{isCurrentChat
 					? 'bg-gray-200 dark:bg-gray-900 border-2 border-gray-400 dark:border-gray-500'
 					: selected
@@ -302,43 +303,51 @@
 				on:mouseleave={(e) => {
 					mouseOver = false;
 				}}
+				on:focusin={() => {
+					focusWithin = true;
+				}}
+				on:focusout={(e) => {
+					focusWithin =
+						e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget);
+				}}
 			>
 				<div class=" flex self-center flex-1 w-full">
-					{#if inSelectionMode || mouseOver}
-						<!-- Show checkbox when in selection mode or on hover -->
-						<button
-							class="checkbox-area mr-2 flex items-center cursor-pointer p-1 -m-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700"
-							type="button"
-							on:click|stopPropagation|preventDefault={() => {
-								if (selected) {
-									dispatch('unselect');
-								} else {
-									dispatch('select');
-								}
-							}}
-							aria-pressed={selected}
-							aria-label={$i18n.t('Select chat {{title}}', { title })}
-						>
-							{#if selected}
-								<!-- Selected checkbox -->
-								<svg
-									xmlns="http://www.w3.org/2000/svg"
-									class="w-4 h-4 text-gray-700 dark:text-gray-300"
-									viewBox="0 0 20 20"
-									fill="currentColor"
-								>
-									<path
-										fill-rule="evenodd"
-										d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-										clip-rule="evenodd"
-									/>
-								</svg>
-							{:else}
-								<!-- Empty checkbox -->
-								<div class="w-4 h-4 border-2 border-gray-300 dark:border-gray-600 rounded"></div>
-							{/if}
-						</button>
-					{:else if isCurrentChat}
+					<button
+						class="checkbox-area relative z-10 mr-2 flex items-center cursor-pointer p-1 -m-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto {inSelectionMode
+							? 'opacity-100 pointer-events-auto'
+							: ''}"
+						type="button"
+						on:click|stopPropagation|preventDefault={() => {
+							if (selected) {
+								dispatch('unselect');
+							} else {
+								dispatch('select');
+							}
+						}}
+						role="checkbox"
+						aria-checked={selected}
+						aria-label={$i18n.t('Select chat {{title}}', { title })}
+					>
+						{#if selected}
+							<!-- Selected checkbox -->
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								class="w-4 h-4 text-gray-700 dark:text-gray-300"
+								viewBox="0 0 20 20"
+								fill="currentColor"
+							>
+								<path
+									fill-rule="evenodd"
+									d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+									clip-rule="evenodd"
+								/>
+							</svg>
+						{:else}
+							<!-- Empty checkbox -->
+							<div class="w-4 h-4 border-2 border-gray-300 dark:border-gray-600 rounded"></div>
+						{/if}
+					</button>
+					{#if isCurrentChat && !(inSelectionMode || mouseOver || focusWithin)}
 						<!-- Current chat indicator -->
 						<div class="mr-2 flex items-center">
 							<svg
@@ -356,8 +365,9 @@
 						</div>
 					{/if}
 					<a
-						class="text-left self-center overflow-hidden w-full h-[20px]"
+						class="text-left self-center overflow-hidden w-full min-h-[24px] after:absolute after:inset-0 after:content-['']"
 						href="/c/{id}"
+						aria-current={isCurrentChat ? 'page' : undefined}
 						draggable="false"
 						on:click={() => {
 							dispatch('navigate');

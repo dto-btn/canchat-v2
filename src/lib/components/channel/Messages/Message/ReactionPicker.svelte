@@ -12,6 +12,7 @@
 	const emojiShortCodesMap = emojiShortCodes as Record<string, string | string[]>;
 
 	export let onClose = () => {};
+	export let onOpen = () => {};
 	export let onSubmit = (_name: string) => {};
 	export let side = 'top';
 	export let align = 'start';
@@ -110,14 +111,16 @@
 	bind:open={show}
 	closeFocus={false}
 	onOpenChange={(state) => {
-		if (!state) {
+		if (state) {
+			onOpen();
+		} else {
 			search = '';
 			onClose();
 		}
 	}}
 	typeahead={false}
 >
-	<DropdownMenu.Trigger aria-label={$i18n.t('Add Reaction')} on:click>
+	<DropdownMenu.Trigger aria-label={$i18n.t('Add Reaction')}>
 		<slot />
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content

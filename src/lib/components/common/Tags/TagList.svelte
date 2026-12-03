@@ -18,7 +18,9 @@
 			<div class=" text-[0.7rem] font-medium self-center line-clamp-1 w-fit">
 				{tag.name}
 			</div>
-			<div class="absolute invisible right-0.5 group-hover/tags:visible transition">
+			<div
+				class="absolute right-0.5 opacity-0 group-hover/tags:opacity-100 group-focus-within/tags:opacity-100 [@media(hover:none)]:opacity-100 transition"
+			>
 				<button
 					aria-label={$i18n.t('Remove {{name}}', { name: tag.name })}
 					class="rounded-full border bg-white dark:bg-gray-700 h-full flex self-center cursor-pointer"

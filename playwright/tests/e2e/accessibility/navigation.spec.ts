@@ -12,7 +12,7 @@ const controlFixtures = [
 		props: { name: 'Report', type: 'file', size: 1024, dismissible: true }
 	},
 	{ path: 'common/SensitiveInput', props: {} },
-	{ path: 'common/Image', props: {} },
+	{ path: 'common/Image', props: { src: '/chart.png', alt: 'Chart of Q3 sales' } },
 	{ path: 'common/Checkbox', props: { ariaLabel: 'Vision', state: 'checked' } },
 	{
 		path: 'layout/Navbar',
@@ -24,6 +24,18 @@ const controlFixtures = [
 		}
 	},
 	{ path: 'workspace/Knowledge/ItemMenu', props: {} },
+	{
+		path: 'workspace/Knowledge/KnowledgeItem',
+		props: {
+			item: {
+				id: 'knowledge-fixture',
+				name: 'Test knowledge base',
+				description: 'A fixture for menu interaction checks.',
+				updated_at: 1700000000,
+				user: { name: 'Alex', email: 'alex@example.com' }
+			}
+		}
+	},
 	{ path: 'workspace/Knowledge/KnowledgeBase/AddContentMenu', props: {} },
 	{ path: 'workspace/Models/Knowledge', props: {} },
 	{ path: 'chat/MessageInput/InputMenu', props: {} }
@@ -124,6 +136,25 @@ for (const locale of ['en-GB', 'fr-CA']) {
 			}
 			if (path === 'common/Checkbox') {
 				await expect(page.getByRole('checkbox', { name: 'Vision' })).toBeChecked();
+			}
+			if (path === 'common/Image') {
+				await expect(
+					page.getByRole('button', {
+						name:
+							locale === 'fr-CA'
+								? "Ouvrir l'image : Chart of Q3 sales"
+								: 'Open image: Chart of Q3 sales'
+					})
+				).toHaveCount(1);
+			}
+			if (path === 'workspace/Knowledge/KnowledgeItem') {
+				await expect(
+					page.getByRole('button', {
+						name: locale === 'fr-CA' ? 'Plus' : 'More',
+						exact: true
+					})
+				).toHaveCount(1);
+				await expect(page.locator('button button')).toHaveCount(0);
 			}
 			const results = await new AxeBuilder({ page })
 				.withRules(['nested-interactive', 'button-name', 'aria-prohibited-attr'])

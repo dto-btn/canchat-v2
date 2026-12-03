@@ -535,7 +535,7 @@
 						</div>
 
 						<div>
-							<Tooltip content="Update All Models" placement="top">
+							<Tooltip content={$i18n.t('Update All Models')} placement="top">
 								<button
 									aria-label={$i18n.t('Update All Models')}
 									class="flex gap-2 items-center bg-transparent rounded-lg transition"

@@ -19,7 +19,7 @@
 </script>
 
 <button
-	aria-label={alt || $i18n.t('Open image')}
+	aria-label={alt ? $i18n.t('Open image: {{alt}}', { alt }) : $i18n.t('Open image')}
 	class={className}
 	on:click={() => {
 		showImagePreview = true;
