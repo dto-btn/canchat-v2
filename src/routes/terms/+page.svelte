@@ -10,6 +10,7 @@
 	import { toast } from 'svelte-sonner';
 	import { onMount } from 'svelte';
 	import { getRequestToken } from '$lib/services/auth';
+	import { WEBUI_NAME } from '$lib/stores';
 
 	import Terms from '$lib/components/layout/Terms.svelte';
 	import termsMarkdown from '$lib/i18n/locales/en-GB/terms.md?raw';
@@ -96,7 +97,7 @@
 </script>
 
 <svelte:head>
-	<title>Terms of Use - CANChat</title>
+	<title>Terms of Use | {$WEBUI_NAME}</title>
 </svelte:head>
 
 <main class="w-full h-screen max-h-[100dvh] overflow-y-auto bg-white dark:bg-gray-950">

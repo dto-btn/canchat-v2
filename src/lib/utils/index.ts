@@ -851,13 +851,17 @@ export const removeDetailsWithReasoning = (content: any) => {
 	return content.replace(/<details\s+type="reasoning"[^>]*>.*?<\/details>/gis, '').trim();
 };
 
-export const getResponseHeadingPreview = (content: string): string => {
+export const getMessageHeadingPreview = (content: string): string => {
 	const visibleContent = removeDetailsWithReasoning(content).replace(
 		/<details\s+type="reasoning"[^>]*>[\s\S]*$/i,
 		''
 	);
-	const text = visibleContent
-		.replace(/```[\s\S]*?```/g, ' ')
+	const withoutCode = visibleContent.replace(/```[\s\S]*?(?:```|$)/g, ' ');
+	let head = withoutCode.slice(0, 1000);
+	if (/[\uD800-\uDBFF]$/.test(head) && /[\uDC00-\uDFFF]/.test(withoutCode[1000] ?? '')) {
+		head += withoutCode[1000];
+	}
+	const text = head
 		.replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
 		.replace(/^#{1,6}\s+|^\s*(?:[-*+]|\d+\.)\s+|^\s*>+\s?/gm, '')
 		.replace(/(\*\*|__|~~|`)/g, '')

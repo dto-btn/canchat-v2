@@ -12,7 +12,7 @@
 	import Markdown from './Markdown.svelte';
 	import Name from './Name.svelte';
 	import Skeleton from './Skeleton.svelte';
-	import { getResponseHeadingPreview } from '$lib/utils';
+	import { getMessageHeadingPreview } from '$lib/utils';
 	const i18n = getI18n();
 
 	export let chatId: any;
@@ -46,6 +46,8 @@
 	let groupedMessageIdsIdx: Record<string, any> = {};
 
 	let message = JSON.parse(JSON.stringify(history.messages[messageId]));
+	$: mergedHeadingContent = history.messages[messageId]?.merged?.content ?? '';
+	$: mergedHeadingPreview = getMessageHeadingPreview(mergedHeadingContent);
 	$: if (history.messages) {
 		if (JSON.stringify(message) !== JSON.stringify(history.messages[messageId])) {
 			message = JSON.parse(JSON.stringify(history.messages[messageId]));
@@ -251,7 +253,7 @@
 
 							<div class="w-full rounded-xl pl-5 pr-2 py-2">
 								<h2 class="sr-only">
-									{$i18n.t('Merged Response')}: {getResponseHeadingPreview(message.content ?? '')}
+									{$i18n.t('Merged Response')}: {mergedHeadingPreview}
 								</h2>
 								<Name>
 									{$i18n.t('Merged Response')}

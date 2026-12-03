@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/stores';
+	import { WEBUI_NAME } from '$lib/stores';
 </script>
+
+<svelte:head>
+	<title>{$page.status} | {$WEBUI_NAME}</title>
+</svelte:head>
 
 <main class=" bg-white dark:bg-gray-800 min-h-screen">
 	<div class=" flex h-full">

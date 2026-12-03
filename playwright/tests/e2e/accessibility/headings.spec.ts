@@ -8,15 +8,30 @@ const rendered = new Map<string, string>();
 
 test.beforeAll(async () => {
 	const server = await createServer({
+		plugins: [
+			{
+				name: 'heading-test-terms-content',
+				enforce: 'pre',
+				transform(source, id) {
+					if (id.endsWith('/src/lib/components/layout/Terms.svelte')) {
+						// DOMPurify needs a browser; the terms content is irrelevant to title tests.
+						return 'export default { $$render: () => "" };';
+					}
+				}
+			}
+		],
 		server: { middlewareMode: true, watch: null, hmr: false }
 	});
 	try {
-		const { user, settings, models } = await server.ssrLoadModule('/src/lib/stores/index.ts');
+		const { user, settings, models, WEBUI_NAME } = await server.ssrLoadModule(
+			'/src/lib/stores/index.ts'
+		);
 		const { default: translations } = await server.ssrLoadModule(
 			'/src/lib/i18n/locales/fr-CA/translation.json'
 		);
 		user.set({ id: 'alex', name: 'Alex', role: 'user', profile_image_url: '/user.png' });
 		models.set([{ id: 'model', name: 'Test model' }]);
+		WEBUI_NAME.set('Custom name');
 		const { default: UserMessage } = await server.ssrLoadModule(
 			'/src/lib/components/chat/Messages/UserMessage.svelte'
 		);
@@ -29,6 +44,11 @@ test.beforeAll(async () => {
 		const { default: ChannelMessage } = await server.ssrLoadModule(
 			'/src/lib/components/channel/Messages/Message.svelte'
 		);
+		const { default: TermsPage } = await server.ssrLoadModule('/src/routes/terms/+page.svelte');
+		const { default: ConditionsPage } = await server.ssrLoadModule(
+			'/src/routes/conditions/+page.svelte'
+		);
+		const { default: ErrorPage } = await server.ssrLoadModule('/src/routes/+error.svelte');
 
 		for (const locale of ['en-GB', 'fr-CA']) {
 			const i18n = createInstance();
@@ -38,6 +58,15 @@ test.beforeAll(async () => {
 				resources: { 'fr-CA': { translation: translations } }
 			});
 			const context = new Map([['i18n', writable(i18n)]]);
+			rendered.set(`${locale}-terms-title`, TermsPage.render({}, { context }).head);
+			rendered.set(`${locale}-conditions-title`, ConditionsPage.render({}, { context }).head);
+			const errorContext = new Map<string, unknown>(context);
+			errorContext.set('__svelte__', {
+				page: writable({ status: 404, error: { message: 'Not found' } }),
+				navigating: writable(null),
+				updated: writable(false)
+			});
+			rendered.set(`${locale}-error-title`, ErrorPage.render({}, { context: errorContext }).head);
 			const userMessage = { id: 'question', role: 'user', content: 'A question', timestamp: 0 };
 			const response = {
 				id: 'answer',
@@ -121,7 +150,10 @@ test.beforeAll(async () => {
 					{ context }
 				).html
 			);
-			const headingUserMessage = { ...userMessage, content: '# User title' };
+			const headingUserMessage = {
+				...userMessage,
+				content: '# User title\n\n**Bold** [link](https://example.com) 😀'
+			};
 			rendered.set(
 				`${locale}-user-markdown`,
 				UserMessage.render(
@@ -143,7 +175,7 @@ test.beforeAll(async () => {
 							id: 'channel-message',
 							user_id: 'alex',
 							user: { name: 'Alex' },
-							content: 'Channel message\n\n# Channel title'
+							content: '**Channel** [message](https://example.com)\n\n# Channel title'
 						},
 						showUserProfile: false
 					},
@@ -221,6 +253,12 @@ for (const locale of ['en-GB', 'fr-CA']) {
 
 	test(`user content uses message heading levels in ${locale}`, async ({ page }) => {
 		await page.setContent(rendered.get(`${locale}-user-markdown`)!);
+		await expect(
+			page.getByRole('heading', {
+				level: 2,
+				name: `${locale === 'fr-CA' ? 'Vous' : 'You'}: User title Bold link 😀`
+			})
+		).toHaveCount(1);
 		await expect(page.getByRole('heading', { name: 'User title', exact: true })).toHaveAttribute(
 			'aria-level',
 			'3'
@@ -245,11 +283,22 @@ for (const locale of ['en-GB', 'fr-CA']) {
 	}) => {
 		await page.setContent(rendered.get(`${locale}-channel`)!);
 		await expect(
-			page.getByRole('heading', { level: 2, name: 'Alex: Channel message # Channel title' })
+			page.getByRole('heading', { level: 2, name: 'Alex: Channel message Channel title' })
 		).toHaveCount(1);
 		await expect(page.getByRole('heading', { name: 'Channel title', exact: true })).toHaveAttribute(
 			'aria-level',
 			'3'
 		);
+	});
+
+	test(`page titles use the configured product name in ${locale}`, async ({ page }) => {
+		for (const [key, title] of [
+			['terms-title', 'Terms of Use | Custom name'],
+			['conditions-title', "Conditions d'utilisation | Custom name"],
+			['error-title', '404 | Custom name']
+		]) {
+			await page.setContent(rendered.get(`${locale}-${key}`)!);
+			await expect(page).toHaveTitle(title);
+		}
 	});
 }

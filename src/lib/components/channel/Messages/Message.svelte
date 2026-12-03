@@ -33,7 +33,7 @@
 	import FaceSmile from '$lib/components/icons/FaceSmile.svelte';
 	import ReactionPicker from './Message/ReactionPicker.svelte';
 	import ChevronRight from '$lib/components/icons/ChevronRight.svelte';
-	import { formatDate } from '$lib/utils';
+	import { formatDate, getMessageHeadingPreview } from '$lib/utils';
 
 	export let message: any;
 	export let showUserProfile = true;
@@ -83,7 +83,7 @@
 	>
 		<h2 class="sr-only">
 			{message.user?.name || $i18n.t('User')}:
-			{typeof message.content === 'string' ? message.content.trim().slice(0, 100) : ''}
+			{typeof message.content === 'string' ? getMessageHeadingPreview(message.content) : ''}
 		</h2>
 		{#if !edit}
 			<div

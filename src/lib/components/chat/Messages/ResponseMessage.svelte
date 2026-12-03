@@ -16,7 +16,7 @@
 		copyToClipboard as _copyToClipboard,
 		getMessageContentParts,
 		sanitizeResponseContent,
-		getResponseHeadingPreview,
+		getMessageHeadingPreview,
 		createMessagesList,
 		formatDate
 	} from '$lib/utils';
@@ -190,6 +190,8 @@
 	export let readOnly = false;
 
 	let model: any = null;
+	$: headingContent = message.content ?? '';
+	$: headingPreview = getMessageHeadingPreview(headingContent);
 	$: model = $models.find((m) => m.id === message.model);
 
 	// Capture Wikipedia sources from status events
@@ -642,7 +644,7 @@
 	<div class=" flex w-full message-{message.id}" id="message-{message.id}">
 		<h2 class="sr-only">
 			{model?.name || message.model || $i18n.t('Assistant')}:
-			{getResponseHeadingPreview(message.content ?? '')}
+			{headingPreview}
 		</h2>
 		<div class="flex-shrink-0 mr-3">
 			<ProfileImage

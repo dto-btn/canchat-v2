@@ -7,7 +7,11 @@
 
 	import { ariaMessage, models, settings } from '$lib/stores';
 	import { user as _user } from '$lib/stores';
-	import { copyToClipboard as _copyToClipboard, formatDate } from '$lib/utils';
+	import {
+		copyToClipboard as _copyToClipboard,
+		formatDate,
+		getMessageHeadingPreview
+	} from '$lib/utils';
 
 	import Name from './Name.svelte';
 	import ProfileImage from './ProfileImage.svelte';
@@ -98,7 +102,7 @@
 			: $settings.showUsername || $_user?.name !== user?.name
 				? (user?.name ?? $i18n.t('You'))
 				: $i18n.t('You')}:
-		{typeof message.content === 'string' ? message.content.trim().slice(0, 100) : ''}
+		{typeof message.content === 'string' ? getMessageHeadingPreview(message.content) : ''}
 	</h2>
 	{#if !($settings?.chatBubble ?? true)}
 		<div class="flex-shrink-0 mr-3">
