@@ -6,6 +6,7 @@ CrewAI MCP Integration for Open WebUI.
 import os
 import re
 import logging
+from contextlib import ExitStack
 from pathlib import Path
 from pydantic import BaseModel
 
@@ -341,13 +342,13 @@ class CrewMCPManager:
         logger.info(f"Using {dept_key} SharePoint server: {server_path}")
         logger.info("🔄 Initializing fresh SharePoint adapter for this request")
 
-        session = builtin_sessions.session(
-            f"{dept_lower}_sharepoint_server", user_access_token
-        )
-        session_entered = False
+        sessions = ExitStack()
         try:
-            tools = session.__enter__()
-            session_entered = True
+            tools = sessions.enter_context(
+                builtin_sessions.session(
+                    f"{dept_lower}_sharepoint_server", user_access_token
+                )
+            )
             mcp_tools = self._crewai_tools(tools)
 
             logger.info(
@@ -500,13 +501,15 @@ class CrewMCPManager:
                     {},
                 )
         finally:
-            if session_entered:
-                session.__exit__(None, None, None)
+            try:
+                sessions.close()
+            except Exception:
+                logger.exception("Failed to close %s SharePoint session", dept_key)
 
     def run_intelligent_crew(
         self,
         query: str,
-        selected_tools: list = None,
+        selected_tools: list | None = None,
         user_access_token: str | None = None,
     ) -> tuple:
         """
