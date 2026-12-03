@@ -25,6 +25,7 @@
 	export let id: string;
 	export let tokens: Token[];
 	export let top = true;
+	export let inChatMessage = false;
 
 	export let save = false;
 	export let onSourceClick: Function = () => {};
@@ -74,7 +75,11 @@
 	{#if token.type === 'hr'}
 		<hr class=" border-gray-50 dark:border-gray-850" />
 	{:else if token.type === 'heading'}
-		<svelte:element this={headerComponent(token.depth)}>
+		<svelte:element
+			this={headerComponent(token.depth)}
+			role={inChatMessage ? 'heading' : undefined}
+			aria-level={inChatMessage ? Math.min(token.depth + 2, 6) : undefined}
+		>
 			<MarkdownInlineTokens
 				id={`${id}-${tokenIdx}-h`}
 				tokens={getTokenChildren(token)}
@@ -174,7 +179,7 @@
 		</div>
 	{:else if token.type === 'blockquote'}
 		<blockquote>
-			<svelte:self id={`${id}-${tokenIdx}`} tokens={getTokenChildren(token)} />
+			<svelte:self id={`${id}-${tokenIdx}`} tokens={getTokenChildren(token)} {inChatMessage} />
 		</blockquote>
 	{:else if token.type === 'list'}
 		{#if token.ordered}
@@ -185,6 +190,7 @@
 							id={`${id}-${tokenIdx}-${itemIdx}`}
 							tokens={getTokenChildren(item)}
 							top={token.loose}
+							{inChatMessage}
 						/>
 					</li>
 				{/each}
@@ -197,6 +203,7 @@
 							id={`${id}-${tokenIdx}-${itemIdx}`}
 							tokens={getTokenChildren(item)}
 							top={token.loose}
+							{inChatMessage}
 						/>
 					</li>
 				{/each}
@@ -205,7 +212,7 @@
 	{:else if token.type === 'details'}
 		<Collapsible title={token.summary} attributes={token?.attributes} className="w-fit space-y-1">
 			<div class=" mb-1.5" slot="content">
-				<svelte:self id={`${id}-${tokenIdx}-d`} tokens={marked.lexer(token.text)} />
+				<svelte:self id={`${id}-${tokenIdx}-d`} tokens={marked.lexer(token.text)} {inChatMessage} />
 			</div>
 		</Collapsible>
 	{:else if token.type === 'html'}

@@ -856,10 +856,15 @@ export const getResponseHeadingPreview = (content: string): string => {
 		/<details\s+type="reasoning"[^>]*>[\s\S]*$/i,
 		''
 	);
-	return removeFormattings(visibleContent)
-		.replace(/<\/?[a-z][^>]*>/gi, '')
-		.trim()
-		.slice(0, 100);
+	const text = visibleContent
+		.replace(/```[\s\S]*?```/g, ' ')
+		.replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
+		.replace(/^#{1,6}\s+|^\s*(?:[-*+]|\d+\.)\s+|^\s*>+\s?/gm, '')
+		.replace(/(\*\*|__|~~|`)/g, '')
+		.replace(/<\/?[a-z][^>]*>/gi, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+	return Array.from(text).slice(0, 100).join('');
 };
 
 // This regular expression matches code blocks marked by triple backticks

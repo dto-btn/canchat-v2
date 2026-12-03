@@ -270,7 +270,7 @@
 									{#if (message?.content ?? '') === ''}
 										<Skeleton />
 									{:else}
-										<Markdown id={`merged`} content={message.content ?? ''} />
+										<Markdown id={`merged`} content={message.content ?? ''} inChatMessage />
 									{/if}
 								</div>
 							</div>

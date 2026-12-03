@@ -235,7 +235,7 @@
 								: ' w-full'}"
 						>
 							{#if message.content}
-								<Markdown id={message.id} content={message.content} />
+								<Markdown id={message.id} content={message.content} inChatMessage />
 							{/if}
 						</div>
 					</div>

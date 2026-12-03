@@ -5,7 +5,14 @@ describe('getResponseHeadingPreview', () => {
 	it('uses the visible answer rather than collapsed reasoning and Markdown markers', () => {
 		const content =
 			'<details type="reasoning" done="true">\n<summary>Thought process</summary>\n> private reasoning\n</details>\n## Answer\n**Hello** [world](https://example.com)';
-		expect(getResponseHeadingPreview(content)).toBe('Answer\nHello world');
+		expect(getResponseHeadingPreview(content)).toBe('Answer Hello world');
+	});
+
+	it('preserves hyphens and underscores in ordinary text', () => {
+		expect(getResponseHeadingPreview("Qu'est-ce que c'est?")).toBe("Qu'est-ce que c'est?");
+		expect(getResponseHeadingPreview('COVID-19 2026-12-01 snake_case_name')).toBe(
+			'COVID-19 2026-12-01 snake_case_name'
+		);
 	});
 
 	it('does not expose incomplete reasoning while streaming', () => {
@@ -14,6 +21,7 @@ describe('getResponseHeadingPreview', () => {
 
 	it('limits the preview to 100 characters', () => {
 		expect(getResponseHeadingPreview('a'.repeat(120))).toHaveLength(100);
+		expect(getResponseHeadingPreview('a'.repeat(99) + '😀b')).toBe('a'.repeat(99) + '😀');
 	});
 });
 

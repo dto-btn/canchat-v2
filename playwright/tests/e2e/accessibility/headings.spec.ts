@@ -91,7 +91,47 @@ test.beforeAll(async () => {
 			rendered.set(
 				`${locale}-markdown`,
 				MarkdownTokens.render(
-					{ id: 'markdown', tokens: marked.lexer('# First\n\n## Second') },
+					{
+						id: 'markdown',
+						tokens: marked.lexer(
+							'# First\n\n## Second\n\n##### Deep\n\n> # Nested quote\n\n- ## Nested list'
+						),
+						inChatMessage: true
+					},
+					{ context }
+				).html
+			);
+			rendered.set(
+				`${locale}-standalone-markdown`,
+				MarkdownTokens.render(
+					{ id: 'standalone', tokens: marked.lexer('# Standalone\n\n## Section') },
+					{ context }
+				).html
+			);
+			const headingResponse = { ...response, content: '# Response title\n\n## Response section' };
+			rendered.set(
+				`${locale}-response-markdown`,
+				ResponseMessage.render(
+					{
+						history: { messages: { answer: headingResponse } },
+						messageId: 'answer',
+						siblings: [],
+						readOnly: true
+					},
+					{ context }
+				).html
+			);
+			const headingUserMessage = { ...userMessage, content: '# User title' };
+			rendered.set(
+				`${locale}-user-markdown`,
+				UserMessage.render(
+					{
+						history: { messages: { question: headingUserMessage } },
+						messageId: 'question',
+						user: { name: 'Alex' },
+						siblings: [],
+						readOnly: true
+					},
 					{ context }
 				).html
 			);
@@ -103,7 +143,7 @@ test.beforeAll(async () => {
 							id: 'channel-message',
 							user_id: 'alex',
 							user: { name: 'Alex' },
-							content: 'Channel message'
+							content: 'Channel message\n\n# Channel title'
 						},
 						showUserProfile: false
 					},
@@ -128,15 +168,69 @@ for (const locale of ['en-GB', 'fr-CA']) {
 		});
 	}
 
-	test(`assistant messages and Markdown headings are semantic in ${locale}`, async ({ page }) => {
+	test(`assistant messages and Markdown headings are semantic in ${locale}`, async ({
+		page,
+		browserName
+	}) => {
 		await page.setContent(
 			`${rendered.get(`${locale}-response`)}${rendered.get(`${locale}-markdown`)}`
 		);
 		await expect(
 			page.getByRole('heading', { level: 2, name: 'Test model: An answer' })
 		).toHaveCount(1);
-		await expect(page.getByRole('heading', { level: 1, name: 'First' })).toHaveCount(1);
-		await expect(page.getByRole('heading', { level: 2, name: 'Second' })).toHaveCount(1);
+		const levels = [
+			['First', 3],
+			['Second', 4],
+			['Deep', 6],
+			['Nested quote', 3],
+			['Nested list', 4]
+		] as const;
+		for (const [name, level] of levels) {
+			await expect(page.getByRole('heading', { name, exact: true })).toHaveAttribute(
+				'aria-level',
+				String(level)
+			);
+		}
+		await expect(page.locator('h1', { hasText: 'First' })).toHaveCount(1);
+		await expect(page.locator('h2', { hasText: 'Second' })).toHaveCount(1);
+		// Playwright's level locator uses the native h1-h6 tag rather than aria-level.
+		if (browserName === 'chromium') {
+			const session = await page.context().newCDPSession(page);
+			const tree = await session.send('Accessibility.getFullAXTree');
+			for (const [name, level] of levels) {
+				const heading = tree.nodes.find(
+					(node) => node.role?.value === 'heading' && node.name?.value === name
+				);
+				expect(
+					heading?.properties?.find((property) => property.name === 'level')?.value?.value
+				).toBe(level);
+			}
+			await session.detach();
+		}
+	});
+
+	test(`response content uses message heading levels in ${locale}`, async ({ page }) => {
+		await page.setContent(rendered.get(`${locale}-response-markdown`)!);
+		await expect(
+			page.getByRole('heading', { name: 'Response title', exact: true })
+		).toHaveAttribute('aria-level', '3');
+		await expect(
+			page.getByRole('heading', { name: 'Response section', exact: true })
+		).toHaveAttribute('aria-level', '4');
+	});
+
+	test(`user content uses message heading levels in ${locale}`, async ({ page }) => {
+		await page.setContent(rendered.get(`${locale}-user-markdown`)!);
+		await expect(page.getByRole('heading', { name: 'User title', exact: true })).toHaveAttribute(
+			'aria-level',
+			'3'
+		);
+	});
+
+	test(`standalone Markdown retains its heading levels in ${locale}`, async ({ page }) => {
+		await page.setContent(rendered.get(`${locale}-standalone-markdown`)!);
+		await expect(page.getByRole('heading', { level: 1, name: 'Standalone' })).toHaveCount(1);
+		await expect(page.getByRole('heading', { level: 2, name: 'Section' })).toHaveCount(1);
 	});
 
 	test(`response heading excludes collapsed reasoning in ${locale}`, async ({ page }) => {
@@ -151,7 +245,11 @@ for (const locale of ['en-GB', 'fr-CA']) {
 	}) => {
 		await page.setContent(rendered.get(`${locale}-channel`)!);
 		await expect(
-			page.getByRole('heading', { level: 2, name: 'Alex: Channel message' })
+			page.getByRole('heading', { level: 2, name: 'Alex: Channel message # Channel title' })
 		).toHaveCount(1);
+		await expect(page.getByRole('heading', { name: 'Channel title', exact: true })).toHaveAttribute(
+			'aria-level',
+			'3'
+		);
 	});
 }

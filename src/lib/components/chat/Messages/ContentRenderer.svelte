@@ -152,6 +152,7 @@
 		{content}
 		{model}
 		{save}
+		inChatMessage
 		sourceIds={getSourceIds(sources ?? [])}
 		{onSourceClick}
 		on:update={(e) => {
