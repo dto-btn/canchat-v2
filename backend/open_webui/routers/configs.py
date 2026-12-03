@@ -174,4 +174,4 @@ async def get_banners(
     request: Request,
     user=Depends(get_verified_user),
 ):
-    return request.app.state.config.BANNERS
+    return get_config().get("ui", {}).get("banners", request.app.state.config.BANNERS)
