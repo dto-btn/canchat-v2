@@ -38,6 +38,17 @@
 
 	let mode = hasLdapEnabled() ? 'ldap' : 'signin';
 
+	$: authHeading =
+		$config?.features?.auth_trusted_header || $config?.features?.auth === false
+			? $i18n.t('Signing in to {{WEBUI_NAME}}', { WEBUI_NAME: $WEBUI_NAME })
+			: $config?.onboarding
+				? $i18n.t('Get started with {{WEBUI_NAME}}', { WEBUI_NAME: $WEBUI_NAME })
+				: mode === 'ldap'
+					? $i18n.t('Sign in to {{WEBUI_NAME}} with LDAP', { WEBUI_NAME: $WEBUI_NAME })
+					: mode === 'signin'
+						? $i18n.t('Sign in to {{WEBUI_NAME}}', { WEBUI_NAME: $WEBUI_NAME })
+						: $i18n.t('Sign up to {{WEBUI_NAME}}', { WEBUI_NAME: $WEBUI_NAME });
+
 	let name = '';
 	let email = '';
 	let password = '';
@@ -155,9 +166,7 @@
 </script>
 
 <svelte:head>
-	<title>
-		{$i18n.t(mode === 'signup' ? 'Sign up' : 'Sign in')} | {$WEBUI_NAME}
-	</title>
+	<title>{authHeading} | {$WEBUI_NAME}</title>
 </svelte:head>
 
 <OnBoarding
@@ -197,7 +206,7 @@
 							class="flex items-center justify-center gap-3 text-xl sm:text-2xl text-center font-semibold dark:text-gray-200"
 						>
 							<h1>
-								{$i18n.t('Signing in to {{WEBUI_NAME}}', { WEBUI_NAME: $WEBUI_NAME })}
+								{authHeading}
 							</h1>
 
 							<div>
@@ -216,15 +225,7 @@
 						>
 							<div class="mb-1">
 								<h1 class=" text-2xl font-medium">
-									{#if hasOnboardingEnabled()}
-										{$i18n.t(`Get started with {{WEBUI_NAME}}`, { WEBUI_NAME: $WEBUI_NAME })}
-									{:else if mode === 'ldap'}
-										{$i18n.t(`Sign in to {{WEBUI_NAME}} with LDAP`, { WEBUI_NAME: $WEBUI_NAME })}
-									{:else if mode === 'signin'}
-										{$i18n.t(`Sign in to {{WEBUI_NAME}}`, { WEBUI_NAME: $WEBUI_NAME })}
-									{:else}
-										{$i18n.t(`Sign up to {{WEBUI_NAME}}`, { WEBUI_NAME: $WEBUI_NAME })}
-									{/if}
+									{authHeading}
 								</h1>
 
 								{#if hasOnboardingEnabled()}

@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { createInstance } from 'i18next';
 import { marked } from 'marked';
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import { createServer } from 'vite';
 
 const rendered = new Map<string, string>();
 
 test.beforeAll(async () => {
+	test.setTimeout(120000);
 	const server = await createServer({
 		plugins: [
 			{
@@ -22,10 +23,25 @@ test.beforeAll(async () => {
 		],
 		server: { middlewareMode: true, watch: null, hmr: false }
 	});
+	let restoreStores: (() => void) | undefined;
 	try {
-		const { user, settings, models, WEBUI_NAME } = await server.ssrLoadModule(
+		const { user, settings, models, WEBUI_NAME, config } = await server.ssrLoadModule(
 			'/src/lib/stores/index.ts'
 		);
+		const original = {
+			user: get(user),
+			settings: get(settings),
+			models: get(models),
+			name: get(WEBUI_NAME),
+			config: get(config)
+		};
+		restoreStores = () => {
+			user.set(original.user);
+			settings.set(original.settings);
+			models.set(original.models);
+			WEBUI_NAME.set(original.name);
+			config.set(original.config);
+		};
 		const { default: translations } = await server.ssrLoadModule(
 			'/src/lib/i18n/locales/fr-CA/translation.json'
 		);
@@ -49,6 +65,7 @@ test.beforeAll(async () => {
 			'/src/routes/conditions/+page.svelte'
 		);
 		const { default: ErrorPage } = await server.ssrLoadModule('/src/routes/+error.svelte');
+		const { default: AuthPage } = await server.ssrLoadModule('/src/routes/auth/+page.svelte');
 
 		for (const locale of ['en-GB', 'fr-CA']) {
 			const i18n = createInstance();
@@ -182,9 +199,23 @@ test.beforeAll(async () => {
 					{ context }
 				).html
 			);
+			for (const [mode, features, onboarding] of [
+				['signin', { auth: true }, false],
+				['ldap', { auth: true, enable_ldap: true }, false],
+				['onboarding', { auth: true }, true],
+				['trusted', { auth: true, auth_trusted_header: true }, false],
+				['auth-disabled', { auth: false }, false]
+			] as const) {
+				config.set({ features, onboarding });
+				rendered.set(`${locale}-auth-${mode}`, AuthPage.render({}, { context: errorContext }).head);
+			}
 		}
 	} finally {
-		await server.close();
+		try {
+			restoreStores?.();
+		} finally {
+			await server.close();
+		}
 	}
 });
 
@@ -299,6 +330,20 @@ for (const locale of ['en-GB', 'fr-CA']) {
 		]) {
 			await page.setContent(rendered.get(`${locale}-${key}`)!);
 			await expect(page).toHaveTitle(title);
+		}
+	});
+
+	test(`auth titles reflect each sign-in mode in ${locale}`, async ({ page }) => {
+		const fr = locale === 'fr-CA';
+		for (const [mode, heading] of [
+			['signin', fr ? 'Se connecter à Custom name' : 'Sign in to Custom name'],
+			['ldap', fr ? 'Se connecter à Custom name avec LDAP' : 'Sign in to Custom name with LDAP'],
+			['onboarding', fr ? 'Commencer avec Custom name' : 'Get started with Custom name'],
+			['trusted', fr ? 'Connexion à Custom name' : 'Signing in to Custom name'],
+			['auth-disabled', fr ? 'Connexion à Custom name' : 'Signing in to Custom name']
+		]) {
+			await page.setContent(rendered.get(`${locale}-auth-${mode}`)!);
+			await expect(page).toHaveTitle(`${heading} | Custom name`);
 		}
 	});
 }

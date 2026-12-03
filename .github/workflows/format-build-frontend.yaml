@@ -37,7 +37,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Test accessibility styles
-        run: npx playwright test playwright/tests/e2e/accessibility --project=chromium-en --no-deps --reporter=list
+        run: npx playwright test playwright/tests/e2e/accessibility --project=chromium-en --project=a11y-components --no-deps --reporter=list
 
       - name: Format Frontend
         run: npm run format
