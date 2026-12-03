@@ -3,10 +3,6 @@
 
 	import Fuse from 'fuse.js';
 
-	import dayjs from 'dayjs';
-	import relativeTime from 'dayjs/plugin/relativeTime';
-	dayjs.extend(relativeTime);
-
 	import { toast } from 'svelte-sonner';
 	import { onMount } from 'svelte';
 	const i18n = getI18n();
@@ -21,13 +17,10 @@
 	import { goto } from '$app/navigation';
 
 	import DeleteConfirmDialog from '../common/ConfirmDialog.svelte';
-	import ItemMenu from './Knowledge/ItemMenu.svelte';
-	import Badge from '../common/Badge.svelte';
+	import KnowledgeItem from './Knowledge/KnowledgeItem.svelte';
 	import Search from '../icons/Search.svelte';
 	import Plus from '../icons/Plus.svelte';
 	import Spinner from '../common/Spinner.svelte';
-	import { capitalizeFirstLetter } from '$lib/utils';
-	import Tooltip from '../common/Tooltip.svelte';
 	import { getRequestToken } from '$lib/services/auth';
 
 	let loaded = false;
@@ -126,9 +119,9 @@
 
 	<div class="mb-5 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2">
 		{#each filteredItems as item}
-			<button
-				class=" flex space-x-4 cursor-pointer text-left w-full px-3 py-2 hover:bg-gray-50 dark:hover:bg-gray-850 transition rounded-xl"
-				on:click={() => {
+			<KnowledgeItem
+				{item}
+				on:open={() => {
 					if (item?.meta?.document) {
 						toast.error(
 							$i18n.t(
@@ -139,54 +132,11 @@
 						goto(`/workspace/knowledge/${item.id}`);
 					}
 				}}
-			>
-				<div class=" w-full">
-					<div class="flex items-center justify-between -mt-1">
-						{#if item?.meta?.document}
-							<Badge type="muted" content={$i18n.t('Document')} />
-						{:else}
-							<Badge type="success" content={$i18n.t('Collection')} />
-						{/if}
-
-						<div class=" flex self-center -mr-1 translate-y-1">
-							<ItemMenu
-								on:delete={() => {
-									selectedItem = item;
-									showDeleteConfirm = true;
-								}}
-							/>
-						</div>
-					</div>
-
-					<div class=" self-center flex-1 px-1 mb-1">
-						<div class=" font-semibold line-clamp-1 h-fit">{item.name}</div>
-
-						<div class=" text-xs overflow-hidden text-ellipsis line-clamp-1">
-							{item.description}
-						</div>
-
-						<div class="mt-3 flex justify-between">
-							<div class="text-xs text-gray-500">
-								<Tooltip
-									content={item?.user?.email ?? $i18n.t('Deleted User')}
-									className="flex shrink-0"
-									placement="top-start"
-								>
-									{$i18n.t('By {{name}}', {
-										name: capitalizeFirstLetter(
-											item?.user?.name ?? item?.user?.email ?? $i18n.t('Deleted User')
-										)
-									})}
-								</Tooltip>
-							</div>
-							<div class=" text-xs text-gray-500 line-clamp-1">
-								{$i18n.t('Updated')}
-								{dayjs(item.updated_at * 1000).fromNow()}
-							</div>
-						</div>
-					</div>
-				</div>
-			</button>
+				on:delete={() => {
+					selectedItem = item;
+					showDeleteConfirm = true;
+				}}
+			/>
 		{/each}
 	</div>
 

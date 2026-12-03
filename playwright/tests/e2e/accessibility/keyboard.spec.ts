@@ -91,6 +91,55 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const locale of ['en-GB', 'fr-CA']) {
+	test(`Knowledge More menu does not activate the card in ${locale}`, async ({ page }) => {
+		await page.goto(`${baseURL}/__keyboard?knowledge&locale=${locale}`);
+		const menu = page.getByRole('button', {
+			name: locale === 'fr-CA' ? 'Plus' : 'More',
+			exact: true
+		});
+		await menu.click();
+		await page.getByRole('menuitem', { name: locale === 'fr-CA' ? 'Supprimer' : 'Delete' }).click();
+		await expect(page.getByRole('status', { name: 'Knowledge opens' })).toHaveText('0');
+		await expect(page.getByRole('status', { name: 'Knowledge deletes' })).toHaveText('1');
+		await page.getByRole('button', { name: /Test knowledge base/ }).click();
+		await expect(page.getByRole('status', { name: 'Knowledge opens' })).toHaveText('1');
+	});
+}
+
+test('sidebar chat selection is keyboard reachable and chat link has current-page state', async ({
+	page
+}) => {
+	await page.goto(`${baseURL}/__keyboard?current-chat`);
+	const link = page.getByRole('link', { name: 'Keyboard chat' });
+	await expect(link).toHaveAttribute('aria-current', 'page');
+	await link.focus();
+	const checkbox = page.getByRole('checkbox', { name: 'Select chat Keyboard chat' });
+	await expect(checkbox).toBeVisible();
+	await page.keyboard.press('Shift+Tab');
+	await expect(checkbox).toBeFocused();
+	const target = await checkbox.boundingBox();
+	expect(target?.width).toBeGreaterThanOrEqual(24);
+	expect(target?.height).toBeGreaterThanOrEqual(24);
+	const linkTarget = await link.boundingBox();
+	expect(linkTarget?.width).toBeGreaterThanOrEqual(24);
+	expect(linkTarget?.height).toBeGreaterThanOrEqual(24);
+});
+
+test('reaction toolbar remains visible while its picker is open', async ({ page }) => {
+	await page.goto(`${baseURL}/__keyboard?reaction`);
+	const toolbar = page.locator('#reaction-toolbar');
+	await expect(toolbar).toBeHidden();
+	await page.locator('#reaction-container').hover();
+	const trigger = page.getByRole('button', { name: 'Add Reaction' });
+	await expect(toolbar).toBeVisible();
+	await trigger.click();
+	await page.mouse.move(1200, 700);
+	await expect(toolbar).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(toolbar).toBeHidden();
+});
+
+for (const locale of ['en-GB', 'fr-CA']) {
 	test(`message navigation exposes old actions and timestamps without trapping focus in ${locale}`, async ({
 		page
 	}) => {
