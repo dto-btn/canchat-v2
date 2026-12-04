@@ -1,0 +1,91 @@
+---
+# cron-trufflehog-scan.yaml
+---
+name: Secret scanning
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/trufflehog-knownSecrets.txt"
+      - ".github/workflows/cron-trufflehog-scan.yaml"
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+jobs:
+  secret-scan:
+    name: Secret scan default branch
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run TruffleHog
+        id: scan
+        shell: bash
+        env:
+          TRUFFLEHOG_VERSION: "3.100.1@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452"
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            "ghcr.io/trufflesecurity/trufflehog:${TRUFFLEHOG_VERSION}" \
+            git file:///repo \
+            --branch HEAD \
+            --results=verified,unverified,unknown \
+            --no-update \
+            --fail-on-scan-errors \
+            --sarif > "$RUNNER_TEMP/trufflehog.sarif"
+
+      - name: Evaluate findings
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          failed=0
+          knownSecrets=".github/trufflehog-knownSecrets.txt"
+          findings="$RUNNER_TEMP/trufflehog-findings.txt"
+
+          jq -r '
+            .runs[].results[] |
+            [
+              (.partialFingerprints["trufflehogFingerprint/v1"] // "missing-fingerprint"),
+              .ruleId,
+              .locations[0].physicalLocation.artifactLocation.uri,
+              (.locations[0].physicalLocation.region.startLine // 0 | tostring)
+            ] | @tsv
+          ' "$RUNNER_TEMP/trufflehog.sarif" > "$findings"
+
+          while IFS=$'\t' read -r fingerprint detector file line; do
+            if [[ "$fingerprint" == "missing-fingerprint" ]] ||
+               ! grep -Fxq -- "$fingerprint" "$knownSecrets"; then
+              echo "::error::Unapproved secret: $detector | $file:$line | $fingerprint"
+              failed=1
+            fi
+          done < "$findings"
+
+          if (( failed )); then
+            echo "New secrets detected."
+            exit 1
+          fi
+
+          echo "No unapproved secrets detected."
+
+      - name: Upload SARIF to GitHub
+        if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/trufflehog.sarif
+          category: trufflehog
