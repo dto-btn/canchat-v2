@@ -1,6 +1,6 @@
 ---
 # cron-trufflehog-scan.yaml
----
+
 name: Secret scanning
 
 on:
