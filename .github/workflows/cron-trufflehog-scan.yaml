@@ -10,9 +10,7 @@ on:
   push:
     branches:
       - main
-    paths:
-      - ".github/trufflehog-knownSecrets.txt"
-      - ".github/workflows/cron-trufflehog-scan.yaml"
+      - dev
 
 permissions:
   contents: read
