@@ -293,10 +293,14 @@ __builtins__.input = input`);
 	<!-- svelte-ignore a11y-no-noninteractive-tabindex -->
 	<div
 		bind:this={codeBlockElement}
-		class="relative {className} flex flex-col rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+		class="group/code relative {className} flex flex-col rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
 		role={lang === 'mermaid' ? undefined : 'group'}
 		tabindex={lang === 'mermaid' ? undefined : 0}
-		aria-label={lang === 'mermaid' ? undefined : $i18n.t('Code block')}
+		aria-label={lang === 'mermaid'
+			? undefined
+			: lang
+				? $i18n.t('{{lang}} code block', { lang })
+				: $i18n.t('Plain text code block')}
 		aria-describedby={lang === 'mermaid' ? undefined : `code-help-${id}`}
 		on:keydown={(event) => {
 			if (event.target === codeBlockElement && event.key === 'Enter' && lang !== 'mermaid') {
@@ -378,7 +382,10 @@ __builtins__.input = input`);
 					}}
 				/>
 			</div>
-			<div id="code-help-{id}" class="px-3 py-1 text-xs text-gray-600 dark:text-gray-400">
+			<div
+				id="code-help-{id}"
+				class="hidden group-focus-within/code:block px-3 py-1 text-xs text-gray-600 dark:text-gray-400"
+			>
 				{$i18n.t('Press Enter to edit code and Escape to leave the editor.')}
 			</div>
 

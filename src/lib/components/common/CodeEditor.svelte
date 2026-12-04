@@ -42,6 +42,7 @@
 
 	export let id = '';
 	export let lang = '';
+	// Set at initialization: response blocks and standalone editors use different keymaps.
 	export let keyboardNavigation = false;
 
 	let codeEditor: EditorView;

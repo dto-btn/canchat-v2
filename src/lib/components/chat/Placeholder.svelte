@@ -18,9 +18,9 @@
 		type Model
 	} from '$lib/stores';
 	import { sanitizeResponseContent } from '$lib/utils';
-	import { WEBUI_BASE_URL } from '$lib/constants';
 
 	import Suggestions from './Suggestions.svelte';
+	import ModelAvatar from './ModelAvatar.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import EyeSlash from '$lib/components/icons/EyeSlash.svelte';
 	import MessageInput from './MessageInput.svelte';
@@ -89,13 +89,10 @@
 
 	let selectedModelIdx = 0;
 
-	const getModelTagTooltip = (modelIdx: number) => {
-		const tags =
-			$i18n.language === 'fr-CA' && (models[modelIdx]?.info?.meta?.tags_fr ?? []).length > 0
-				? models[modelIdx]?.info?.meta?.tags_fr
-				: (models[modelIdx]?.info?.meta?.tags ?? []);
-
-		return tags.map((tag: any) => tag.name.toUpperCase()).join(', ');
+	type Tag = string | { name: string };
+	const getModelTags = (meta: { tags?: Tag[]; tags_fr?: Tag[] } | undefined, language: string) => {
+		const tags = language === 'fr-CA' && meta?.tags_fr?.length ? meta.tags_fr : (meta?.tags ?? []);
+		return tags.map((tag) => (typeof tag === 'string' ? tag : tag.name).toUpperCase()).join(', ');
 	};
 
 	$: if (selectedModels.length > 0) {
@@ -152,31 +149,22 @@
 				<div class="flex flex-shrink-0 justify-center">
 					<div class="flex -space-x-4 mb-0.5" in:fade={{ duration: 100 }}>
 						{#each models as model, modelIdx}
-							<Tooltip content={getModelTagTooltip(modelIdx)} placement="top">
-								<svelte:element
-									this={models.length > 1 ? 'button' : 'span'}
-									type={models.length > 1 ? 'button' : undefined}
-									role={models.length > 1 ? 'button' : undefined}
-									on:click={() => {
-										if (models.length > 1) selectedModelIdx = modelIdx;
-									}}
-								>
-									<img
-										crossorigin="anonymous"
-										src={model?.info?.meta?.profile_image_url ??
-											($i18n.language === 'dg-DG'
-												? `/doge.png`
-												: `${WEBUI_BASE_URL}/static/favicon.png`)}
-										class=" size-9 sm:size-10 rounded-full border-[1px] border-gray-200 dark:border-none"
-										alt={models.length > 1
-											? $i18n.t('Select {{model}}', {
-													model: getModelName(model) || selectedModels[modelIdx]
-												})
-											: ''}
-										draggable="false"
-									/>
-								</svelte:element>
-							</Tooltip>
+							{@const imageUrl = model?.info?.meta?.profile_image_url}
+							{#if models.length > 1}
+								<Tooltip content={getModelTags(model?.info?.meta, $i18n.language)} placement="top">
+									<button type="button" on:click={() => (selectedModelIdx = modelIdx)}>
+										<ModelAvatar
+											{imageUrl}
+											className="size-9 sm:size-10"
+											alt={$i18n.t('Select {{model}}', {
+												model: getModelName(model) || selectedModels[modelIdx]
+											})}
+										/>
+									</button>
+								</Tooltip>
+							{:else}
+								<ModelAvatar {imageUrl} className="size-9 sm:size-10" />
+							{/if}
 						{/each}
 					</div>
 				</div>
@@ -189,6 +177,13 @@
 					{/if}
 				</h2>
 			</div>
+
+			{#if models.length === 1}
+				{@const tags = getModelTags(models[0]?.info?.meta, $i18n.language)}
+				{#if tags}
+					<p class="max-w-full break-words px-2 text-sm text-gray-600 dark:text-gray-400">{tags}</p>
+				{/if}
+			{/if}
 
 			<div class="flex mt-1 mb-2">
 				<div in:fade={{ duration: 100, delay: 50 }}>

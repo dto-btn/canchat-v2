@@ -561,9 +561,8 @@
 												onCreate: handleWikiGroundingTooltipCreate
 											}}
 										>
-											<div class=" ">
-												{$i18n.t('Knowledge Grounding')}
-											</div>
+											<span aria-hidden="true">{$i18n.t('Knowledge Grounding')}</span>
+											<span class="sr-only">{$i18n.t('Knowledge Grounding enabled')}</span>
 										</Tooltip>
 									</div>
 								</div>

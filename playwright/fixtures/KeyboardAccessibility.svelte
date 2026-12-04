@@ -41,7 +41,7 @@
 	const locale = new URLSearchParams(location.search).get('locale') || 'en-GB';
 	const controlsOnly = new URLSearchParams(location.search).has('controls');
 	const touchControls = new URLSearchParams(location.search).has('touch-controls');
-	const testerNotes = new URLSearchParams(location.search).has('tester-notes');
+	const keyboardNav = new URLSearchParams(location.search).get('scenario') === 'keyboard-nav';
 	const i18n = createInstance();
 	i18n.init({
 		lng: locale,
@@ -58,7 +58,7 @@
 		name: new URLSearchParams(location.search).has('long-model')
 			? 'A very long model name that should not overlap the header actions'
 			: 'Test model',
-		owned_by: 'openai',
+		owned_by: 'openai' as const,
 		external: false
 	};
 	models.set([model]);
@@ -84,7 +84,7 @@
 				childrenIds: ['last'],
 				model: 'test-model',
 				done: true,
-				...(testerNotes ? { usage: { total_tokens: 42 } } : {})
+				...(keyboardNav ? { usage: { total_tokens: 42 } } : {})
 			},
 			last: {
 				id: 'last',
@@ -103,9 +103,11 @@
 	let showShortcuts = false;
 	let selectedModels = ['test-model'];
 	let newChats = 0;
-	if (testerNotes) {
+	if (keyboardNav) {
 		showSidebar.set(false);
-		config.set({ features: { pbmm_env: true, enable_image_generation: true } });
+		config.set({
+			features: { pbmm_env: true, enable_image_generation: true, enable_wiki_grounding: true }
+		});
 		user.set({
 			id: 'test',
 			name: 'Alex',
@@ -113,14 +115,25 @@
 			permissions: { chat: { controls: true }, features: { image_generation: true } }
 		});
 		tools.set([]);
-		models.set([model, { ...model, id: 'other-model', name: 'Other model' }]);
-		history.messages.response.content = '```javascript\nconst answer = 42;\n```';
+		models.set([
+			{
+				...model,
+				info: {
+					id: model.id,
+					name: model.name,
+					params: {},
+					meta: { tags: ['draft'], tags_fr: ['brouillon'] }
+				}
+			},
+			{ ...model, id: 'other-model', name: 'Other model' }
+		]);
+		history.messages.response.content = '```\nUnformatted text\n```';
 	}
 </script>
 
 <Toaster />
 
-{#if testerNotes}
+{#if keyboardNav}
 	<div id="notes-header">
 		<Navbar bind:selectedModels initNewChat={() => newChats++} />
 	</div>
@@ -152,13 +165,13 @@
 		/>
 	</div>
 	<CodeEditor id="standalone" value="standalone" />
+	<Tooltip content="Helpful tooltip">
+		<button id="tooltip-trigger">Tooltip trigger</button>
+	</Tooltip>
 	<div class="w-64">
 		<SearchInput bind:value={search} />
 	</div>
 	<button id="after-search">After search</button>
-	<Tooltip content="Helpful tooltip">
-		<button id="tooltip-trigger">Tooltip trigger</button>
-	</Tooltip>
 	<div id="features-menu">
 		<InputMenu
 			screenCaptureHandler={noop}
@@ -184,6 +197,7 @@
 		<Placeholder
 			{history}
 			selectedModels={['test-model']}
+			wikiGroundingEnabled
 			createMessagePair={noop}
 			stopResponse={noop}
 		/>

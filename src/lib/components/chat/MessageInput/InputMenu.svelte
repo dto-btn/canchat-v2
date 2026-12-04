@@ -83,7 +83,6 @@
 	})();
 
 	let tools: Record<string, any> = {};
-	let wikiGroundingTooltip: any;
 	let show = false;
 
 	let showImageGeneration = false;
@@ -129,18 +128,6 @@
 			return a;
 		}, {});
 	};
-
-	// Function to update tooltip content while keeping it visible
-	const updateTooltipContent = () => {
-		if (wikiGroundingTooltip && wikiGroundingTooltip._tippy) {
-			wikiGroundingTooltip._tippy.setContent(tooltipContent);
-		}
-	};
-
-	// Watch for tooltip content changes and update immediately
-	$: if (tooltipContent && wikiGroundingTooltip) {
-		updateTooltipContent();
-	}
 
 	const clearSelectedToolIds = () => {
 		selectedToolIds = [];
@@ -190,9 +177,12 @@
 									: getToolTooltipContent(tools[toolId], $i18n)}
 							placement="right"
 							className="w-full"
+							describe
+							let:descriptionId
 						>
 							<button
 								role="menuitem"
+								aria-describedby={descriptionId}
 								aria-label={tools[toolId].isMcp
 									? getMCPToolName(
 											tools[toolId].meta?.manifest?.original_name || tools[toolId].name,
@@ -245,6 +235,7 @@
 								<div class=" flex-shrink-0">
 									<Switch
 										state={tools[toolId].enabled}
+										aria-describedby={descriptionId}
 										ariaLabel={tools[toolId].isMcp
 											? `${$i18n.t('Toggle')} ${getMCPToolName(tools[toolId].meta?.manifest?.original_name || tools[toolId].name, $i18n)}`
 											: `${$i18n.t('Toggle')} ${tools[toolId].name}`}
@@ -278,9 +269,10 @@
 			{/if}
 
 			{#if showImageGeneration}
-				<Tooltip content={$i18n.t('Image Generation')} placement="right">
+				<Tooltip content={$i18n.t('Image Generation')} placement="right" describe let:descriptionId>
 					<button
 						role="menuitem"
+						aria-describedby={descriptionId}
 						class="flex w-full justify-between gap-2 items-center px-3 py-2 text-sm font-medium cursor-pointer rounded-xl"
 						on:click={() => {
 							imageGenerationEnabled = !imageGenerationEnabled;
@@ -291,7 +283,11 @@
 							<div class=" line-clamp-1">{$i18n.t('Image')}</div>
 						</div>
 
-						<Switch state={imageGenerationEnabled} ariaLabel={$i18n.t('Toggle Image Generation')} />
+						<Switch
+							state={imageGenerationEnabled}
+							ariaLabel={$i18n.t('Toggle Image Generation')}
+							aria-describedby={descriptionId}
+						/>
 					</button>
 				</Tooltip>
 			{/if}
@@ -304,9 +300,12 @@
 							? $i18n.t('Web Search disabled - MCP tools are active')
 							: $i18n.t('Web Search (Beta)')}
 					placement="right"
+					describe
+					let:descriptionId
 				>
 					<button
 						role="menuitem"
+						aria-describedby={descriptionId}
 						class="flex w-full justify-between gap-2 items-center px-3 py-2 text-sm font-medium cursor-pointer rounded-xl {wikiGroundingEnabled ||
 						hasMcpToolsEnabled
 							? 'opacity-50 cursor-not-allowed'
@@ -332,6 +331,7 @@
 
 						<Switch
 							state={webSearchEnabled}
+							aria-describedby={descriptionId}
 							ariaLabel={$i18n.t('Toggle Web Search')}
 							disabled={wikiGroundingEnabled || hasMcpToolsEnabled}
 						/>
@@ -341,13 +341,15 @@
 
 			{#if showWikiGrounding}
 				<Tooltip
-					bind:this={wikiGroundingTooltip}
 					content={tooltipContent}
 					placement="right"
 					className="w-full"
+					describe
+					let:descriptionId
 				>
 					<button
 						role="menuitem"
+						aria-describedby={descriptionId}
 						aria-label={$i18n.t('Knowledge Grounding')}
 						class="flex w-full justify-between gap-2 items-center px-3 py-2 text-sm font-medium cursor-pointer rounded-xl {webSearchEnabled ||
 						hasMcpToolsEnabled
@@ -379,6 +381,7 @@
 						<div class="flex items-center">
 							<Switch
 								state={wikiGroundingEnabled}
+								aria-describedby={descriptionId}
 								ariaLabel={$i18n.t('Toggle Knowledge Grounding')}
 								disabled={webSearchEnabled || hasMcpToolsEnabled}
 							/>

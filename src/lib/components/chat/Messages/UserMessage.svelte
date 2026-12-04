@@ -241,7 +241,7 @@
 							? 'justify-end'
 							: ''}  text-gray-600 dark:text-gray-500"
 					>
-						<span id={`user-actions-help-${message.id}`} class="sr-only">
+						<span id={`user-actions-help-${message.id}`} hidden>
 							{$i18n.t(
 								'Use Left and Right arrow keys to move between actions. Press Enter or Space to activate an action. Escape dismisses an open tooltip first; press Escape again to return to the message.'
 							)}

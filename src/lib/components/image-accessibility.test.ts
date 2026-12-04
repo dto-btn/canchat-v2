@@ -10,6 +10,17 @@ import type { Model } from '$lib/stores';
 let server: ViteDevServer;
 let restoreModels: (() => void) | undefined;
 
+const componentPaths = [
+	'OnBoarding',
+	'app/AppSidebar',
+	'chat/Messages/ProfileImage',
+	'channel/Messages/Message/ProfilePreview',
+	'chat/ChatPlaceholder',
+	'layout/Navbar',
+	'channel/Navbar'
+] as const;
+type ComponentPath = (typeof componentPaths)[number];
+
 beforeAll(async () => {
 	// Use the application's Vite pipeline to compile Svelte components for SSR.
 	server = await createServer({
@@ -24,7 +35,9 @@ beforeAll(async () => {
 		{ id: 'beta', name: 'Beta', owned_by: 'openai', external: false },
 		{ id: 'unnamed', name: '', owned_by: 'openai', external: false }
 	]);
-}, 30_000);
+	// Cold Vite compilation belongs to setup, not the individual render assertions.
+	await Promise.all(componentPaths.map((path) => loadComponent(path)));
+}, 120_000);
 
 afterAll(async () => {
 	restoreModels?.();
@@ -47,16 +60,20 @@ function isSsrComponent(component: unknown): component is SsrComponent {
 	);
 }
 
-async function render(
-	path: string,
-	locale: string,
-	props: Record<string, unknown> = {}
-): Promise<string> {
+async function loadComponent(path: ComponentPath): Promise<SsrComponent> {
 	const { default: component } = await server.ssrLoadModule(`/src/lib/components/${path}.svelte`);
 	if (!isSsrComponent(component)) {
 		throw new Error('Expected a server-rendered Svelte component');
 	}
+	return component;
+}
 
+async function render(
+	path: ComponentPath,
+	locale: string,
+	props: Record<string, unknown> = {}
+): Promise<string> {
+	const component = await loadComponent(path);
 	const i18n = createInstance();
 	await i18n.init({
 		lng: locale,
@@ -150,14 +167,17 @@ describe.each([
 		user.set({ id: 'alex', name: 'Alex', role: 'user' });
 		try {
 			const html = await render('chat/ChatPlaceholder', locale, { modelIds: ['unnamed'] });
-			expect(html).toMatch(/<span><img\b[^>]*alt=""/);
+			expect(html).toMatch(/<img\b[^>]*\balt=""/);
+			for (const [button] of html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)) {
+				expect(button).not.toMatch(/<img\b/);
+			}
 			expect(html).not.toContain(`alt="${select} unnamed"`);
 		} finally {
 			user.set(undefined);
 		}
 	}, 20_000);
 
-	it.each(['layout/Navbar', 'channel/Navbar'])(
+	it.each(['layout/Navbar', 'channel/Navbar'] as const)(
 		'renders one user menu trigger in %s',
 		async (path) => {
 			const { user } = await server.ssrLoadModule('/src/lib/stores/index.ts');
