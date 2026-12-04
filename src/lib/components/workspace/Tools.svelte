@@ -201,8 +201,9 @@
 				<a
 					class=" px-2 py-2 rounded-xl hover:bg-gray-700/10 dark:hover:bg-gray-100/10 dark:text-gray-300 dark:hover:text-white transition font-medium text-sm flex items-center space-x-1"
 					href={localizedRoute('/workspace/tools/create', $i18n.language)}
+					aria-label={$i18n.t('Create a tool')}
 				>
-					<Plus className="size-3.5" />
+					<Plus className="size-3.5" aria-hidden="true" />
 				</a>
 			</div>
 		</div>

@@ -631,10 +631,12 @@
 					const browserLanguages = navigator.languages?.length
 						? navigator.languages
 						: [navigator.language];
-					const lang = backendConfig?.default_locale
-						? backendConfig.default_locale
-						: bestMatchingLanguage(languages, browserLanguages, 'en-GB');
-					await $i18n.changeLanguage(lang);
+					const requestedLocale = $page.url.searchParams.get('lang');
+					const lang = languages.some(({ code }) => code === requestedLocale)
+						? requestedLocale
+						: backendConfig?.default_locale ||
+							bestMatchingLanguage(languages, browserLanguages, 'en-GB');
+					if (lang && lang !== $i18n.language) await $i18n.changeLanguage(lang);
 				}
 				const routeLocale = routeLanguage($page.url.pathname);
 				if (routeLocale && $i18n.language !== routeLocale) {

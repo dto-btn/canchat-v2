@@ -25,6 +25,7 @@ const routes: Record<string, string> = {
 };
 
 const frenchRoutes = new Map(Object.entries(routes).map(([english, french]) => [french, english]));
+const standalonePages = new Set(['/terms']);
 
 export const routeLanguage = (pathname: string): 'en-GB' | 'fr-CA' | null => {
 	if (pathname.startsWith('/en/') && internalRoute(pathname)) return 'en-GB';
@@ -69,5 +70,16 @@ export function localizedRoute(pathAndSuffix: string, language: string | undefin
 			path.replace(/^\/workspace\/knowledge\/([^/]+)$/, '/espace-travail/connaissances/id/$1');
 		return `/fr${french}${trailingSlash}${match[2]}`;
 	}
+
 	return `/en${path}${trailingSlash}${match[2]}`;
+}
+
+export function reroutedPath(pathname: string): string {
+	const internal = internalRoute(pathname);
+	return internal && !standalonePages.has(internal.replace(/\/$/, '')) ? internal : pathname;
+}
+
+export function sectionCurrent(path: string, section: string): 'page' | 'location' | undefined {
+	if (path === section || path === `${section}/`) return 'page';
+	if (path.startsWith(`${section}/`)) return 'location';
 }

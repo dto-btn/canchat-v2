@@ -168,11 +168,13 @@ npm run dev
 
 Keep this terminal running; it's serving your frontend!
 
-Terms pages use `/en/terms` and `/fr/conditions`. Workspace and admin pages
+Use `/en` or `/fr` to open CANChat in English or French, even on a first visit.
+The old `/terms` and `/conditions` links redirect to `/en/terms` and
+`/fr/conditions`, keeping any query parameters and fragment. Workspace and admin pages
 also use language-specific URLs (for example, `/en/workspace/models` and
 `/fr/espace-travail/modeles`). Existing unprefixed URLs remain available.
 Switching languages on workspace and admin pages keeps the current page and
-its query parameters.
+its query parameters and fragment.
 
 #### 2.4 Frontend Accessibility Tests
 
@@ -450,12 +452,15 @@ npm run dev
 - Vous devriez voir un message indiquant que le frontend est opérationnel et attend la connexion avec le backend.
   Gardez ce terminal ouvert : il sert votre frontend !
 
-Les pages des conditions utilisent `/en/terms` et `/fr/conditions`. Les pages
+Utilisez `/en` ou `/fr` pour ouvrir CANChat en anglais ou en français, même
+lors d'une première visite. Les anciens liens `/terms` et `/conditions`
+redirigent vers `/en/terms` et `/fr/conditions` en conservant les paramètres
+et le fragment de l'URL. Les pages
 de l'espace de travail et d'administration utilisent aussi des URL propres à
 chaque langue (par exemple, `/en/workspace/models` et
 `/fr/espace-travail/modeles`). Les anciennes URL sans préfixe restent
 accessibles. Le changement de langue dans ces pages conserve la page et ses
-paramètres.
+paramètres ainsi que le fragment de l'URL.
 
 ---
 

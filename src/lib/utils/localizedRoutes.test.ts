@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reroute } from '../../hooks';
-import { internalRoute, localizedRoute, routeLanguage } from './localizedRoutes';
+import { internalRoute, localizedRoute, routeLanguage, sectionCurrent } from './localizedRoutes';
 
 describe('localized routes', () => {
 	it.each([
@@ -69,7 +69,14 @@ describe('localized routes', () => {
 	});
 
 	it('keeps localized terms pages as real routes while rerouting workspace pages', async () => {
-		for (const path of ['/en/terms', '/fr/conditions', '/en/terms/', '/fr/conditions/']) {
+		for (const path of [
+			'/terms',
+			'/conditions',
+			'/en/terms',
+			'/fr/conditions',
+			'/en/terms/',
+			'/fr/conditions/'
+		]) {
 			expect(await reroute({ url: new URL(path, 'https://example.test'), fetch })).toBe(path);
 		}
 		expect(
@@ -82,5 +89,12 @@ describe('localized routes', () => {
 		expect(routeLanguage('/fr/admin/utilisateurs')).toBe('fr-CA');
 		expect(routeLanguage('/en/workspace/models')).toBe('en-GB');
 		expect(routeLanguage('/admin/users')).toBeNull();
+	});
+
+	it('marks the containing section, not another section named by a knowledge ID', () => {
+		const path = '/workspace/knowledge/models';
+		expect(sectionCurrent(path, '/workspace/models')).toBeUndefined();
+		expect(sectionCurrent(path, '/workspace/knowledge')).toBe('location');
+		expect(sectionCurrent('/workspace/knowledge/', '/workspace/knowledge')).toBe('page');
 	});
 });
