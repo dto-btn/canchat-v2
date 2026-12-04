@@ -100,6 +100,17 @@ test.afterAll(async () => {
 	}
 });
 
+test.beforeEach(async ({ page }) => {
+	await page.route('**/api/v1/chats/*/messages/*/response-language', (route) =>
+		route.fulfill({ json: {} })
+	);
+});
+
+async function chooseLanguage(page: Page, response: Locator, label: string) {
+	await response.getByRole('button', { name: /^Response language:/ }).click();
+	await page.getByRole('menuitemradio', { name: label, exact: true }).click();
+}
+
 async function expectNoHorizontalScroll(page: Page) {
 	const dimensions = await page.evaluate(() => ({
 		viewportWidth: window.innerWidth,
@@ -238,6 +249,267 @@ for (const locale of ['en-GB', 'fr-CA']) {
 test('fixture defaults to English document language', async ({ page }) => {
 	await page.goto(`${baseURL}/__reflow`);
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB', { timeout: 30_000 });
+});
+
+test('response language can be selected and reset without changing the page language', async ({
+	page
+}) => {
+	await page.goto(`${baseURL}/__reflow?locale=en-GB`);
+	const response = page.locator('#message-response');
+	const content = response.locator('[data-response-content]');
+	const language = response.getByRole('button', { name: /^Response language:/ });
+	await expect(language).toBeVisible({ timeout: 30_000 });
+	await expect(language).toHaveText('Auto');
+	await expect(language).toHaveAccessibleName('Response language: Same as page language');
+	await expect(content).not.toHaveAttribute('lang');
+	await chooseLanguage(page, response, 'Français');
+	await expect(content).toHaveAttribute('lang', 'fr');
+	await expect(language).toHaveText('FR');
+	await expect(language).toHaveAccessibleName('Response language: Français');
+	await expect(page.getByLabel('History response language')).toHaveText('fr');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
+	await chooseLanguage(page, response, 'Same as page language');
+	await expect(content).not.toHaveAttribute('lang');
+	await expect(language).toHaveText('Auto');
+	await expect(page.getByLabel('History response language')).toHaveText('page');
+});
+
+test('a saved response language is restored independently of the French UI', async ({ page }) => {
+	await page.goto(`${baseURL}/__reflow?locale=fr-CA&responseLanguage=en&readonly`);
+	const response = page.locator('#message-response');
+	await expect(response.locator('[data-response-content]')).toHaveAttribute('lang', 'en', {
+		timeout: 30_000
+	});
+	await expect(response.getByRole('button', { name: 'Langue de la réponse' })).toHaveCount(0);
+});
+
+test('temporary chat language changes stay local', async ({ page }) => {
+	let chatRequests = 0;
+	await page.route('**/api/v1/chats/**', async (route) => {
+		chatRequests++;
+		await route.fulfill({ json: {} });
+	});
+	await page.goto(`${baseURL}/__reflow?full&temporary`);
+	const response = page.locator('#message-response');
+	const language = response.getByRole('button', { name: /^Response language:/ });
+	await expect(language).toBeVisible({ timeout: 30_000 });
+	await chooseLanguage(page, response, 'Français');
+	await expect(response.locator('[data-response-content]')).toHaveAttribute('lang', 'fr');
+	await expect(page.getByLabel('History response language')).toHaveText('fr');
+	expect(chatRequests).toBe(0);
+});
+
+test('a failed response language save restores the previous selection', async ({ page }) => {
+	await page.route('**/api/v1/chats/*/messages/*/response-language', (route) =>
+		route.fulfill({ status: 500, json: { detail: 'Save failed' } })
+	);
+	await page.goto(`${baseURL}/__reflow?full&responseLanguage=en`);
+	const response = page.locator('#message-response');
+	const language = response.getByRole('button', { name: /^Response language:/ });
+	await expect(language).toBeVisible({ timeout: 30_000 });
+	await chooseLanguage(page, response, 'Français');
+	await expect(response.locator('[data-response-content]')).toHaveAttribute('lang', 'en');
+	await expect(page.getByLabel('History response language')).toHaveText('en');
+	await expect(language).toHaveText('EN');
+	await expect(language).toHaveAccessibleName('Response language: English');
+	await expect(page.getByText('Could not save response language. Please try again.')).toBeVisible();
+	await language.click();
+	await expect(page.getByRole('menuitemradio', { name: 'English' })).toHaveAttribute(
+		'aria-checked',
+		'true'
+	);
+});
+
+test('rapid language changes preserve focus and save the latest choice after a failure', async ({
+	page
+}) => {
+	let releaseFirst: () => void = () => {};
+	const firstRequest = new Promise<void>((resolve) => {
+		releaseFirst = resolve;
+	});
+	const requests: (string | null)[] = [];
+	await page.route('**/api/v1/chats/*/messages/*/response-language', async (route) => {
+		requests.push(route.request().postDataJSON().language);
+		if (requests.length === 1) {
+			await firstRequest;
+			await route.fulfill({ status: 500, json: { detail: 'Save failed' } });
+		} else {
+			await route.fulfill({ json: {} });
+		}
+	});
+	try {
+		await page.goto(`${baseURL}/__reflow?full&responseLanguage=en`);
+		const response = page.locator('#message-response');
+		const trigger = response.getByRole('button', { name: /^Response language:/ });
+		await expect(trigger).toBeVisible({ timeout: 30_000 });
+		await chooseLanguage(page, response, 'Français');
+		await expect.poll(() => requests).toEqual(['fr']);
+		await expect(trigger).toBeFocused();
+		await expect(trigger).toHaveAttribute('aria-busy', 'true');
+		await chooseLanguage(page, response, 'English');
+		await chooseLanguage(page, response, 'Same as page language');
+		await expect(trigger).toBeFocused();
+		await expect(page.getByLabel('History response language')).toHaveText('page');
+		expect(requests).toEqual(['fr']);
+		releaseFirst();
+		await expect.poll(() => requests).toEqual(['fr', null]);
+		await expect(trigger).toHaveAttribute('aria-busy', 'false');
+		await expect(trigger).toBeFocused();
+		await expect(response.locator('[data-response-content]')).not.toHaveAttribute('lang');
+		await expect(page.getByLabel('History response language')).toHaveText('page');
+	} finally {
+		releaseFirst();
+	}
+});
+
+test('an invalid saved language falls back to the page language', async ({ page }) => {
+	await page.goto(`${baseURL}/__reflow?responseLanguage=invalid`);
+	const response = page.locator('#message-response');
+	await expect(response.locator('[data-response-content]')).not.toHaveAttribute('lang', {
+		timeout: 30_000
+	});
+	await response.getByRole('button', { name: /^Response language:/ }).click();
+	await expect(page.getByRole('menuitemradio', { name: 'Same as page language' })).toHaveAttribute(
+		'aria-checked',
+		'true'
+	);
+});
+
+for (const theme of ['light', 'dark']) {
+	test(`response language menu has usable contrast in ${theme} mode`, async ({ page }) => {
+		await page.goto(`${baseURL}/__reflow?locale=fr-CA`);
+		await page.evaluate((dark) => {
+			document.documentElement.classList.toggle('dark', dark);
+			document.body.style.backgroundColor = dark ? '#171717' : '#ffffff';
+		}, theme === 'dark');
+		const trigger = page.getByRole('button', { name: /^Langue de la réponse:/ });
+		await expect(trigger).toBeVisible({ timeout: 30_000 });
+		await expect(trigger).toHaveAccessibleName(
+			'Langue de la réponse: Identique à la langue de la page'
+		);
+		const contrast = (foreground: string, background: string) => {
+			const luminance = (colour: string) => {
+				const channels = colour
+					.match(/[\d.]+/g)
+					?.slice(0, 3)
+					.map(Number);
+				if (!channels || channels.length !== 3) throw new Error(`Unexpected colour: ${colour}`);
+				const [r, g, b] = channels.map((channel) => {
+					const normalized = channel / 255;
+					return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+				});
+				return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+			};
+			const a = luminance(foreground);
+			const b = luminance(background);
+			return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+		};
+		const triggerColours = await trigger.evaluate((element) => {
+			const style = getComputedStyle(element);
+			const icon = element.querySelector('svg');
+			if (!icon) throw new Error('Expected globe icon');
+			return {
+				background: getComputedStyle(document.body).backgroundColor,
+				text: style.color,
+				icon: getComputedStyle(icon).stroke
+			};
+		});
+		expect(contrast(triggerColours.text, triggerColours.background)).toBeGreaterThanOrEqual(4.5);
+		expect(contrast(triggerColours.icon, triggerColours.background)).toBeGreaterThanOrEqual(3);
+		await trigger.click();
+		const menu = page.getByRole('menu');
+		const colours = await menu.evaluate((element) => {
+			const style = getComputedStyle(element);
+			return { text: style.color, background: style.backgroundColor };
+		});
+		expect(contrast(colours.text, colours.background)).toBeGreaterThanOrEqual(4.5);
+		await expect(
+			page.getByRole('menuitemradio', { name: 'Identique à la langue de la page' })
+		).toBeVisible();
+		await expect(page.getByRole('menuitemradio', { name: 'Français' })).toHaveAttribute(
+			'lang',
+			'fr'
+		);
+	});
+}
+
+test('response language is persisted in the chat history', async ({ page }) => {
+	let savedLanguage: string | null | undefined;
+	await page.route('**/api/v1/chats/reflow/messages/response/response-language', async (route) => {
+		savedLanguage = route.request().postDataJSON().language;
+		await route.fulfill({ json: {} });
+	});
+	await page.goto(`${baseURL}/__reflow?full`);
+	const response = page.locator('#message-response');
+	const language = response.getByRole('button', { name: /^Response language:/ });
+	await expect(language).toBeVisible({ timeout: 30_000 });
+	await chooseLanguage(page, response, 'Français');
+	await expect.poll(() => savedLanguage).toBe('fr');
+	await expect(language).toBeEnabled();
+	await chooseLanguage(page, response, 'Same as page language');
+	await expect.poll(() => savedLanguage).toBeNull();
+	await chooseLanguage(page, response, 'Français');
+	await expect.poll(() => savedLanguage).toBe('fr');
+	await page.goto(`${baseURL}/__reflow?full&responseLanguage=${savedLanguage}`);
+	await expect(page.locator('#message-response [data-response-content]')).toHaveAttribute(
+		'lang',
+		'fr',
+		{ timeout: 30_000 }
+	);
+});
+
+test('response language is reachable and operable with a keyboard', async ({ page }) => {
+	await page.goto(`${baseURL}/__reflow`);
+	const response = page.locator('#message-response');
+	const language = response.getByRole('button', { name: /^Response language:/ });
+	await expect(language).toBeVisible({ timeout: 30_000 });
+	const group = response.locator('xpath=ancestor::*[@data-keyboard-message]');
+	await group.focus();
+	expect(
+		await response.evaluate((element) => {
+			const content = element.querySelector('[data-response-content]');
+			const actions = element.querySelector('[data-message-actions]');
+			return Boolean(
+				content &&
+				actions &&
+				content.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING
+			);
+		})
+	).toBe(true);
+	await expect(language).toHaveAttribute('tabindex', '-1');
+	await page.keyboard.press('Enter');
+	await expect(language).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(language).not.toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await expect(language).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('menu')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(language).toBeFocused();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('End');
+	await expect(page.getByRole('menuitemradio', { name: 'Français' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(response.locator('[data-response-content]')).toHaveAttribute('lang', 'fr');
+	await expect(language).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(group).toBeFocused();
+});
+
+test('multiple responses do not add language controls to the tab order', async ({ page }) => {
+	await page.goto(`${baseURL}/__reflow?multi`);
+	const languages = page.getByRole('button', { name: /^Response language:/ });
+	await expect(languages).toHaveCount(2, { timeout: 30_000 });
+	for (const language of await languages.all()) {
+		await expect(language).toHaveAttribute('tabindex', '-1');
+	}
+	const group = page
+		.locator('#message-response')
+		.locator('xpath=ancestor::*[@data-keyboard-message]');
+	await group.focus();
+	await page.keyboard.press('Tab');
+	await expect(group.locator('[data-response-content] a').first()).toBeFocused();
 });
 
 test('multiple response cards adapt across responsive breakpoints', async ({ page }) => {
