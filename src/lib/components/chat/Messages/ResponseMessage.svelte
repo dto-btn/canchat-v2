@@ -4,6 +4,7 @@
 
 	import { createEventDispatcher } from 'svelte';
 	import { onMount, tick, getContext } from 'svelte';
+	import { DropdownMenu } from 'bits-ui';
 
 	const i18n = getContext<Writable<i18nType>>('i18n');
 
@@ -20,6 +21,11 @@
 		formatDate
 	} from '$lib/utils';
 	import { WEBUI_BASE_URL } from '$lib/constants';
+	import {
+		RESPONSE_LANGUAGES,
+		normalizeResponseLanguage,
+		type ResponseLanguage
+	} from '$lib/utils/response-language';
 
 	import Name from './Name.svelte';
 	import ProfileImage from './ProfileImage.svelte';
@@ -31,6 +37,7 @@
 	import WebSearchResults from './ResponseMessage/WebSearchResults.svelte';
 	import WikipediaGroundingSources from './ResponseMessage/WikipediaGroundingSources.svelte';
 	import Sparkles from '$lib/components/icons/Sparkles.svelte';
+	import GlobeAlt from '$lib/components/icons/GlobeAlt.svelte';
 	import Error from './Error.svelte';
 	import Citations from './Citations.svelte';
 	import CodeExecutions from './CodeExecutions.svelte';
@@ -39,7 +46,7 @@
 	import type { i18n as i18nType } from 'i18next';
 	import ContentRenderer from './ContentRenderer.svelte';
 	import { createNewFeedback, getFeedbackById, updateFeedbackById } from '$lib/apis/evaluations';
-	import { getChatById } from '$lib/apis/chats';
+	import { getChatById, updateResponseLanguage } from '$lib/apis/chats';
 	import { generateTags } from '$lib/apis';
 	import ExclamationCircle from '$lib/components/icons/ExclamationCircle.svelte';
 	import LightBlub from '$lib/components/icons/LightBlub.svelte';
@@ -101,7 +108,7 @@
 		id: string;
 		model: string;
 		content: string;
-		responseLanguage?: 'en' | 'fr';
+		responseLanguage?: ResponseLanguage;
 		files?: { type: string; url: string; name?: string; size?: number }[];
 		timestamp: number;
 		role: string;
@@ -198,27 +205,39 @@
 	let editedContent = '';
 	let editTextAreaElement: HTMLTextAreaElement;
 	let savingResponseLanguage = false;
+	let pendingLanguage: { value: ResponseLanguage | undefined } | null = null;
+	$: selectedResponseLanguage = RESPONSE_LANGUAGES.find(
+		(language) => language.code === normalizeResponseLanguage(message.responseLanguage)
+	);
+	$: responseLanguageLabel = selectedResponseLanguage?.label ?? $i18n.t('Same as page language');
 
-	const setResponseLanguage = async (event: Event) => {
-		const select = event.currentTarget as HTMLSelectElement;
-		const language = select.value === 'en' || select.value === 'fr' ? select.value : undefined;
-		const currentMessage = history.messages[message.id];
-		const previousLanguage = currentMessage.responseLanguage;
-		const updatedMessage = { ...currentMessage, responseLanguage: language };
+	const applyResponseLanguage = (language: ResponseLanguage | undefined) => {
+		history.messages[message.id] = { ...history.messages[message.id], responseLanguage: language };
+		history = history;
+	};
+
+	const setResponseLanguage = async (value: string | undefined) => {
+		const language = normalizeResponseLanguage(value);
+		let confirmed = normalizeResponseLanguage(history.messages[message.id].responseLanguage);
+		applyResponseLanguage(language);
+		if ($temporaryChatEnabled) return;
+
+		pendingLanguage = { value: language };
+		if (savingResponseLanguage) return;
 		savingResponseLanguage = true;
-		message = { ...message, responseLanguage: language };
-
 		try {
-			if ($temporaryChatEnabled) {
-				history.messages[message.id] = updatedMessage;
-			} else {
-				await saveMessage(message.id, updatedMessage, false);
+			while (pendingLanguage !== null) {
+				const next = pendingLanguage.value;
+				pendingLanguage = null;
+				try {
+					await updateResponseLanguage(getRequestToken(), chatId, message.id, next);
+					confirmed = next;
+				} catch (error) {
+					console.error('Failed to save response language:', error);
+					toast.error($i18n.t('Could not save response language. Please try again.'));
+					if (pendingLanguage === null) applyResponseLanguage(confirmed);
+				}
 			}
-		} catch (error) {
-			history.messages[message.id].responseLanguage = previousLanguage;
-			message = { ...message, responseLanguage: previousLanguage };
-			console.error('Failed to save response language:', error);
-			toast.error($i18n.t('Could not save response language. Please try again.'));
 		} finally {
 			savingResponseLanguage = false;
 		}
@@ -937,34 +956,11 @@
 								{:else if message.content && message.error !== true}
 									<!-- always show message contents even if there's an error -->
 									<!-- unless message.error === true which is legacy error handling, where the error message is stored in message.content -->
-									{#if message.done && !readOnly}
-										<div
-											class="mb-2 flex flex-wrap items-center gap-x-1 gap-y-1 text-sm text-gray-600 dark:text-gray-400"
-										>
-											<label for="response-language-{message.id}"
-												>{$i18n.t('Response language')}</label
-											>
-											<select
-												id="response-language-{message.id}"
-												class="max-w-full rounded border border-gray-300 bg-transparent px-1 py-0.5 dark:border-gray-600"
-												value={message.responseLanguage ?? ''}
-												disabled={savingResponseLanguage}
-												on:click|stopPropagation
-												on:change={setResponseLanguage}
-											>
-												<option value="">{$i18n.t('Use UI language')}</option>
-												<option value="en" lang="en">English</option>
-												<option value="fr" lang="fr">Français</option>
-											</select>
-										</div>
-									{/if}
 									<ContentRenderer
 										id={message.id}
 										{history}
 										content={message.content}
-										language={message.responseLanguage === 'en' || message.responseLanguage === 'fr'
-											? message.responseLanguage
-											: undefined}
+										language={normalizeResponseLanguage(message.responseLanguage)}
 										sources={message.sources}
 										floatingButtons={message?.done}
 										save={!readOnly}
@@ -1012,6 +1008,55 @@
 							data-message-actions
 							class="flex flex-wrap justify-start overflow-x-auto buttons text-gray-600 dark:text-gray-500 mt-0.5"
 						>
+							{#if message.done && message.content && message.error !== true && !readOnly}
+								<DropdownMenu.Root>
+									<DropdownMenu.Trigger
+										aria-label="{$i18n.t('Response language')}: {responseLanguageLabel}"
+										aria-busy={savingResponseLanguage}
+										title="{$i18n.t('Response language')}: {responseLanguageLabel}"
+										class="flex items-center gap-1 p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-white hover:text-black transition"
+									>
+										<span aria-hidden="true" class="flex items-center gap-1">
+											<GlobeAlt className="w-4 h-4" strokeWidth="2.3" />
+											<span class="text-xs font-medium">
+												{selectedResponseLanguage?.code.toUpperCase() ?? $i18n.t('Auto')}
+											</span>
+										</span>
+									</DropdownMenu.Trigger>
+									<DropdownMenu.Content
+										aria-label={$i18n.t('Response language')}
+										class="z-50 rounded-lg border border-gray-600 dark:border-gray-500 bg-white dark:bg-gray-900 p-1 text-gray-900 dark:text-gray-100 shadow-lg"
+										sideOffset={4}
+									>
+										<DropdownMenu.RadioGroup
+											value={normalizeResponseLanguage(message.responseLanguage) ?? ''}
+											onValueChange={setResponseLanguage}
+										>
+											<DropdownMenu.RadioItem
+												value=""
+												class="cursor-pointer rounded px-3 py-2 text-sm data-[highlighted]:bg-gray-100 dark:data-[highlighted]:bg-gray-700"
+											>
+												<DropdownMenu.RadioIndicator aria-hidden="true" class="mr-2"
+													>✓</DropdownMenu.RadioIndicator
+												>
+												{$i18n.t('Same as page language')}
+											</DropdownMenu.RadioItem>
+											{#each RESPONSE_LANGUAGES as language}
+												<DropdownMenu.RadioItem
+													value={language.code}
+													lang={language.code}
+													class="cursor-pointer rounded px-3 py-2 text-sm data-[highlighted]:bg-gray-100 dark:data-[highlighted]:bg-gray-700"
+												>
+													<DropdownMenu.RadioIndicator aria-hidden="true" class="mr-2"
+														>✓</DropdownMenu.RadioIndicator
+													>
+													{language.label}
+												</DropdownMenu.RadioItem>
+											{/each}
+										</DropdownMenu.RadioGroup>
+									</DropdownMenu.Content>
+								</DropdownMenu.Root>
+							{/if}
 							{#if siblings.length > 1}
 								<div class="flex self-center min-w-fit">
 									<Tooltip content={$i18n.t('Previous Response')} placement="bottom">

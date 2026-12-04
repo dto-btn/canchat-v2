@@ -2,6 +2,7 @@
 	import { setContext } from 'svelte';
 	import { writable } from 'svelte/store';
 	import { createInstance } from 'i18next';
+	import { Toaster } from 'svelte-sonner';
 	import { config, mobile, models, settings, temporaryChatEnabled, user } from '$lib/stores';
 	import Message from '$lib/components/chat/Messages/Message.svelte';
 	import Messages from '$lib/components/chat/Messages.svelte';
@@ -102,17 +103,14 @@
 	};
 	const noop = () => {};
 	let regenerated = 0;
-	let savedLanguage = 'not saved';
 	const messageProps = {
 		chatId: 'reflow',
 		user: { name: 'Alex' },
 		updateChat: noop,
 		editMessage: noop,
 		saveMessage: async (id: string, message: typeof response) => {
-			if (params.has('saveFailure')) throw new Error('Save failed');
 			history.messages[id] = message;
 			history = history;
-			savedLanguage = message.responseLanguage ?? 'ui';
 		},
 		deleteMessage: noop,
 		rateMessage: noop,
@@ -132,6 +130,7 @@
 </script>
 
 <main>
+	<Toaster />
 	{#if params.has('full')}
 		<Messages
 			chatId="reflow"
@@ -149,5 +148,7 @@
 		<Message {...messageProps} idx={1} bind:history messageId="response" />
 	{/if}
 	<output aria-label="Regenerations">{regenerated}</output>
-	<output aria-label="Saved response language">{savedLanguage}</output>
+	<output aria-label="History response language">
+		{history.messages.response.responseLanguage ?? 'page'}
+	</output>
 </main>
