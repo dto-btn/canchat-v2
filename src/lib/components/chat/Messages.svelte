@@ -91,7 +91,7 @@
 		}
 	};
 
-	const updateChat = async (refreshChatList = true) => {
+	const updateChat = async () => {
 		history = history;
 		await tick();
 		await updateChatById(getRequestToken(), chatId, {
@@ -99,10 +99,8 @@
 			messages: messages
 		});
 
-		if (refreshChatList) {
-			currentChatPage.set(1);
-			await chats.set(await getChatList(getRequestToken(), $currentChatPage));
-		}
+		currentChatPage.set(1);
+		await chats.set(await getChatList(getRequestToken(), $currentChatPage));
 	};
 
 	const showPreviousMessage = async (message: any) => {
@@ -294,9 +292,9 @@
 		await chatActionHandler(chatId, actionId, message.model, message.id, event);
 	};
 
-	const saveMessage = async (messageId: any, message: any, refreshChatList = true) => {
+	const saveMessage = async (messageId: any, message: any) => {
 		history.messages[messageId] = message;
-		await updateChat(refreshChatList);
+		await updateChat();
 	};
 
 	const deleteMessage = async (messageId: any) => {

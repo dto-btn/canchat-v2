@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getI18n } from '$lib/utils/context';
+	import type { ResponseLanguage } from '$lib/utils/response-language';
 
 	import { onDestroy, onMount, tick, createEventDispatcher } from 'svelte';
 	const i18n = getI18n();
@@ -12,7 +13,7 @@
 
 	export let id: any;
 	export let content: any;
-	export let language: 'en' | 'fr' | undefined = undefined;
+	export let language: ResponseLanguage | undefined = undefined;
 	export let history: any;
 	export let model: any = null;
 	export let sources: any = null;

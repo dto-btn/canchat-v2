@@ -84,7 +84,7 @@
 		{:else if (history.messages[history.messages[messageId].parentId]?.models?.length ?? 1) === 1}
 			<ResponseMessage
 				{chatId}
-				{history}
+				bind:history
 				{messageId}
 				{selectedToolIds}
 				isLastMessage={messageId === history.currentId}

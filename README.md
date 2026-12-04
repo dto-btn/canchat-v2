@@ -195,9 +195,11 @@ chat bubbles enabled and disabled. Tables and code blocks may scroll within thei
 own containers without making the page scroll horizontally.
 These focused checks do not replace a full-page accessibility audit.
 
-For a completed assistant response, use **Response language** to select English or French
-for screen readers, or **Use UI language** to inherit the page language. The selection
-applies to the entire response and is saved with the chat; temporary chats keep it only
+For a completed assistant response, use the globe (**Response language**) in the message
+actions to select English or French for screen readers, or **Same as page language** to
+inherit the page language. The globe shows EN, FR, or Auto for the current choice. The
+selection applies to the response text, not surrounding controls or citations, and is
+saved with the chat without changing its recent-chat order. Temporary chats keep it only
 for the current session.
 
 ---
