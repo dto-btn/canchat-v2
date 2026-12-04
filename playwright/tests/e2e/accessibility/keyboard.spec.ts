@@ -2,9 +2,14 @@ import { test, expect } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { resolve } from 'node:path';
+import fr from '../../../../src/lib/i18n/locales/fr-CA/translation.json' with { type: 'json' };
 
 let server: ViteDevServer;
 let baseURL: string;
+
+const t = (locale: string, key: keyof typeof fr) => (locale === 'fr-CA' ? fr[key] || key : key);
+const toolbarHelp =
+	'Use Left and Right arrow keys to move between actions. Press Enter or Space to activate an action. Escape dismisses an open tooltip first; press Escape again to return to the message.';
 
 test.beforeAll(async () => {
 	server = await createServer({
@@ -49,6 +54,7 @@ test.beforeAll(async () => {
 									import Fixture from '/playwright/fixtures/KeyboardAccessibility.svelte';
 									import '/src/tailwind.css?import';
 									import '/src/app.css?import';
+									import 'tippy.js/dist/tippy.css';
 									new Fixture({ target: document.getElementById('fixture') });
 								</script></body></html>`
 								)
@@ -97,6 +103,15 @@ for (const locale of ['en-GB', 'fr-CA']) {
 		await page.goto(`${baseURL}/__keyboard?locale=${locale}`);
 		const messages = page.locator('[data-keyboard-message]');
 		await expect(messages).toHaveCount(3, { timeout: 30_000 });
+		for (const message of await messages.all()) {
+			const toolbar = message.getByRole('toolbar', {
+				name: t(locale, 'Message actions'),
+				exact: true
+			});
+			await expect(toolbar).toHaveCount(1);
+			await expect(toolbar).toHaveAccessibleDescription(t(locale, toolbarHelp));
+			await expect(toolbar.getByText(t(locale, toolbarHelp), { exact: true })).toBeHidden();
+		}
 		await page.locator('#before').focus();
 		await page.keyboard.press('Tab');
 		await expect(messages.nth(0)).toBeFocused();
@@ -104,9 +119,7 @@ for (const locale of ['en-GB', 'fr-CA']) {
 		await expect(messages.nth(1)).toBeFocused();
 		await expect(messages.nth(1).getByText('14/11/2023 at', { exact: false })).toBeVisible();
 		await page.keyboard.press('Enter');
-		const edit = messages
-			.nth(1)
-			.getByRole('button', { name: locale === 'fr-CA' ? 'Modifier' : 'Edit', exact: true });
+		const edit = messages.nth(1).getByRole('button', { name: t(locale, 'Edit'), exact: true });
 		await expect(edit).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(messages.nth(1).locator('textarea')).toBeFocused();
@@ -118,6 +131,8 @@ for (const locale of ['en-GB', 'fr-CA']) {
 		await expect(copy).toBeFocused();
 		await expect(copy).toBeVisible();
 		await expect(copy).toHaveCSS('outline-style', 'solid');
+		await page.keyboard.press('Escape');
+		await expect(copy).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(messages.nth(1)).toBeFocused();
 		await page.keyboard.press('End');
@@ -377,10 +392,10 @@ test('folder API failures show translated messages instead of raw errors', async
 		route.fulfill({ status: 500, json: { detail: 'Raw internal error' } })
 	);
 	await trigger.click();
-	await page.getByRole('menuitem', { name: 'Déplacer vers un dossier', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Déplacer vers un dossier', exact: true });
-	await dialog.getByRole('button', { name: 'Déplacer', exact: true }).click();
-	await expect(page.getByText('Échec du déplacement du chat', { exact: true })).toBeVisible();
+	await page.getByRole('menuitem', { name: fr['Move to folder'], exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: fr['Move to folder'], exact: true });
+	await dialog.getByRole('button', { name: fr.Move, exact: true }).click();
+	await expect(page.getByText(fr['Failed to move chat'], { exact: true })).toBeVisible();
 	await expect(page.getByText('Raw internal error', { exact: true })).toHaveCount(0);
 	await expect(dialog).toBeVisible();
 	expect(errors.some((error) => error.includes('Failed to move chat:'))).toBe(true);
@@ -389,8 +404,8 @@ test('folder API failures show translated messages instead of raw errors', async
 		route.fulfill({ status: 500, json: { detail: 'Raw internal error' } })
 	);
 	await trigger.click();
-	await page.getByRole('menuitem', { name: 'Déplacer vers un dossier', exact: true }).click();
-	await expect(page.getByText('Échec du chargement des dossiers', { exact: true })).toBeVisible();
+	await page.getByRole('menuitem', { name: fr['Move to folder'], exact: true }).click();
+	await expect(page.getByText(fr['Failed to load folders'], { exact: true })).toBeVisible();
 	await expect(dialog).toHaveCount(0);
 	expect(errors.some((error) => error.includes('Failed to load folders:'))).toBe(true);
 });
@@ -519,3 +534,234 @@ test('the Chat Controls drawer on small screens traps focus and Escape returns i
 	await expect(dialog).toHaveCount(0);
 	await expect(opener).toBeFocused();
 });
+
+for (const locale of ['en-GB', 'fr-CA']) {
+	const languageLabel = t(locale, '{{lang}} code block').replace('{{lang}}', 'javascript');
+	test(`code blocks allow keyboard entry and exit with autocomplete closed in ${locale}`, async ({
+		page
+	}) => {
+		await page.goto(`${baseURL}/__keyboard?scenario=keyboard-nav&locale=${locale}`);
+		const block = page.locator('[aria-describedby="code-help-notes-code"]');
+		await expect(block).toHaveAccessibleName(languageLabel);
+		const hint = block.getByText(
+			t(locale, 'Press Enter to edit code and Escape to leave the editor.')
+		);
+		await expect(hint).toBeHidden();
+		await expect(block).toHaveAccessibleDescription(
+			t(locale, 'Press Enter to edit code and Escape to leave the editor.')
+		);
+		const editor = block.locator('.cm-content');
+		await page.locator('#before-code').focus();
+		await page.keyboard.press('Tab');
+		await expect(block).toBeFocused();
+		await expect(hint).toBeVisible();
+		await page.keyboard.press('Enter');
+		await expect(editor).toBeFocused();
+		await page.keyboard.press('End');
+		await page.keyboard.press('Backspace');
+		await expect(editor).toHaveText('const answer = 42');
+		await expect(hint).toBeVisible();
+		await expect(block.locator('.cm-tooltip-autocomplete')).toBeHidden();
+		await page.keyboard.press('Escape');
+		await expect(block).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(block.locator('.copy-code-button')).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(page.locator('#after-code')).toBeFocused();
+		await expect(hint).toBeHidden();
+		await block.focus();
+		await page.keyboard.press('Shift+Tab');
+		await expect(page.locator('#before-code')).toBeFocused();
+		await expect(page.locator('#code-textarea-standalone .cm-content')).not.toHaveAttribute(
+			'tabindex',
+			'-1'
+		);
+	});
+
+	test(`response code navigation works with message navigation in ${locale}`, async ({ page }) => {
+		await page.goto(`${baseURL}/__keyboard?scenario=keyboard-nav&locale=${locale}`);
+		const message = page.locator('#response-with-code [data-keyboard-message]');
+		const block = message.getByRole('group', {
+			name: t(locale, 'Plain text code block')
+		});
+		await message.focus();
+		await page.keyboard.press('Tab');
+		await expect(block).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(block.locator('.cm-content')).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(block).toBeFocused();
+		await page.keyboard.press('Shift+Tab');
+		await expect(message).toBeFocused();
+	});
+
+	test(`message statistics tooltip is keyboard dismissible in ${locale}`, async ({ page }) => {
+		await page.goto(`${baseURL}/__keyboard?scenario=keyboard-nav&locale=${locale}`);
+		const message = page.locator('#response-with-code [data-keyboard-message]');
+		await message.focus();
+		const info = message.locator('#info-response');
+		await info.focus();
+		const tooltip = page.getByRole('tooltip').filter({ hasText: 'total_tokens: 42' });
+		await expect(tooltip).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(tooltip).not.toBeVisible();
+		await expect(info).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(message).toBeFocused();
+	});
+
+	test(`search options dismiss and remain selectable in ${locale}`, async ({ page }) => {
+		await page.goto(`${baseURL}/__keyboard?scenario=keyboard-nav&locale=${locale}`);
+		const search = page.getByRole('combobox', {
+			name: t(locale, 'Search')
+		});
+		await search.focus();
+		await expect(search).toHaveAttribute('aria-expanded', 'true');
+		await page.keyboard.press('Escape');
+		await expect(search).toBeFocused();
+		await expect(search).toHaveAttribute('aria-expanded', 'false');
+		await page.keyboard.press('ArrowDown');
+		await expect(search).toHaveAttribute('aria-expanded', 'true');
+		await page.keyboard.press('Enter');
+		await expect(search).toHaveValue(`${t(locale, 'tag')}:`);
+		await expect(search).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(search).toHaveAttribute('aria-expanded', 'false');
+		await search.fill('');
+		await expect(search).toHaveAttribute('aria-expanded', 'true');
+		await page.keyboard.press('Tab');
+		await expect(page.locator('#after-search')).toBeFocused();
+		await expect(search).toHaveAttribute('aria-expanded', 'false');
+		await search.focus();
+		await page.locator('#search-option-0').click();
+		await expect(search).toHaveValue(`${t(locale, 'tag')}:`);
+	});
+}
+
+test('with autocomplete open, Escape dismisses suggestions before leaving the editor', async ({
+	page
+}) => {
+	await page.goto(`${baseURL}/__keyboard?scenario=keyboard-nav`);
+	const block = page.locator('[aria-describedby="code-help-notes-code"]');
+	const editor = block.locator('.cm-content');
+	await block.focus();
+	await page.keyboard.press('Enter');
+	await expect(editor).toBeFocused();
+	await page.keyboard.press('End');
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('ans');
+	await page.keyboard.press('Control+Space');
+	const suggestions = block.getByRole('listbox');
+	await expect(suggestions.getByRole('option', { name: 'answer' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(suggestions).toBeHidden();
+	await expect(editor).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(block).toBeFocused();
+});
+
+test('tooltips support focus, hover and Escape without closing a parent', async ({ page }) => {
+	await page.goto(`${baseURL}/__keyboard?scenario=keyboard-nav`);
+	const trigger = page.locator('#tooltip-trigger');
+	const tooltip = page.getByRole('tooltip').filter({ hasText: 'Helpful tooltip' });
+	await trigger.focus();
+	await expect(tooltip).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(tooltip).not.toBeVisible();
+	await expect(trigger).toBeFocused();
+	const search = page.getByRole('combobox', { name: 'Search', exact: true });
+	await search.focus();
+	await expect(search).toHaveAttribute('aria-expanded', 'true');
+	await trigger.hover();
+	await expect(tooltip).toBeVisible();
+	await tooltip.hover();
+	await expect(tooltip).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(tooltip).not.toBeVisible();
+	await expect(search).toHaveAttribute('aria-expanded', 'false');
+	await expect(search).toBeFocused();
+});
+
+test('feature menu descriptions appear on keyboard focus', async ({ page }) => {
+	await page.goto(`${baseURL}/__keyboard?scenario=keyboard-nav`);
+	await page.locator('#features-menu [data-dropdown-trigger]').click();
+	const image = page.getByRole('menuitem', { name: /Image/ });
+	await image.focus();
+	await expect(image).toHaveAccessibleDescription('Image Generation');
+	await expect(image.getByRole('switch')).toHaveAccessibleDescription('Image Generation');
+	const tooltip = page.getByRole('tooltip').filter({ hasText: 'Image Generation' });
+	await expect(tooltip).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(tooltip).not.toBeVisible();
+	await expect(image).toBeFocused();
+	await expect(image).toHaveAccessibleDescription('Image Generation');
+	const grounding = page.getByRole('menuitem', { name: 'Knowledge Grounding', exact: true });
+	await grounding.focus();
+	await expect(grounding).toHaveAccessibleDescription('Knowledge Grounding: Click to enable');
+	await page.keyboard.press('Enter');
+	await expect(grounding).toHaveAccessibleDescription('Knowledge Grounding enabled');
+	await page.keyboard.press('Escape');
+	await expect(grounding).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(image).toHaveCount(0);
+});
+
+for (const locale of ['en-GB', 'fr-CA']) {
+	test(`single model tags are readable without an avatar control in ${locale}`, async ({
+		page
+	}) => {
+		await page.goto(`${baseURL}/__keyboard?scenario=keyboard-nav&locale=${locale}`);
+		const welcome = page.locator('#welcome-single');
+		await expect(
+			welcome.getByText(locale === 'fr-CA' ? 'BROUILLON' : 'DRAFT', { exact: true })
+		).toBeVisible();
+		await expect
+			.poll(() => welcome.ariaSnapshot())
+			.toContain(t(locale, 'Knowledge Grounding enabled'));
+		for (const container of [welcome, page.locator('#single-model')]) {
+			const avatar = container.locator('img').first();
+			await expect(avatar).toHaveAttribute('alt', '');
+			expect(
+				await avatar.evaluate((img) => img.closest('button, [role=button], [tabindex]') === null)
+			).toBe(true);
+		}
+		const multi = page.locator('#multiple-models');
+		await expect(multi.getByText('Other model', { exact: true })).toBeVisible();
+		await multi
+			.getByRole('button', {
+				name: t(locale, 'Select {{model}}').replace('{{model}}', 'Test model')
+			})
+			.press('Enter');
+		await expect(multi.getByText('Test model', { exact: true })).toBeVisible();
+	});
+}
+
+test('input shortcut labels and keys remain close', async ({ page }) => {
+	await page.goto(`${baseURL}/__keyboard?scenario=keyboard-nav`);
+	await page.locator('#show-shortcuts').click();
+	const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+	const row = dialog.getByText('Attach file', { exact: true }).locator('..');
+	expect(
+		await row.evaluate((element) => element.getBoundingClientRect().width)
+	).toBeLessThanOrEqual(384);
+});
+
+for (const longName of [false, true]) {
+	test(`header actions fit at 320px with a ${longName ? 'long' : 'short'} model name`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 320, height: 900 });
+		await page.goto(`${baseURL}/__keyboard?scenario=keyboard-nav${longName ? '&long-model' : ''}`);
+		const actions = page.locator('#notes-header button');
+		await expect(page.locator('#new-chat-button')).toBeVisible();
+		const bounds = await actions.evaluateAll((buttons) =>
+			buttons.map((button) => {
+				const rect = button.getBoundingClientRect();
+				return { left: rect.left, right: rect.right };
+			})
+		);
+		expect(bounds.every((rect) => rect.left >= 0 && rect.right <= 320)).toBe(true);
+		await page.locator('#new-chat-button').click();
+		await expect(page.getByLabel('New chats')).toHaveText('1');
+	});
+}
