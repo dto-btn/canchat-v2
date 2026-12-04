@@ -1,0 +1,53 @@
+---
+# push-bandit-scan.yaml
+name: Bandit Security Scan
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+jobs:
+  bandit-scan:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.11"
+
+      - name: Run Bandit
+        shell: bash
+        env:
+          BANDIT_VERSION: "1.9.4"
+        run: |
+          set -euo pipefail
+
+          python -m pip install "bandit[sarif,yaml]==${BANDIT_VERSION}"
+
+          bandit \
+            -r . \
+            -c .bandit.yaml \
+            --severity-level high \
+            --confidence-level high \
+            --format sarif \
+            --exit-zero \
+            --output "$RUNNER_TEMP/bandit.sarif"
+
+      - name: Upload SARIF to GitHub
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/bandit.sarif
+          category: bandit

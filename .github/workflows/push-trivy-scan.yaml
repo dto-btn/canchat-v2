@@ -1,0 +1,48 @@
+---
+# push-trivy-scan.yaml
+name: Trivy Security Scan
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+jobs:
+  trivy-scan:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Run Trivy
+        shell: bash
+        env:
+          TRIVY_VERSION: "0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -w /repo \
+            "ghcr.io/aquasecurity/trivy:${TRIVY_VERSION}" \
+            fs \
+            --scanners vuln,misconfig \
+            --format sarif \
+            --no-progress \
+            --exit-code 0 \
+            . > "$RUNNER_TEMP/trivy.sarif"
+
+      - name: Upload SARIF to GitHub
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/trivy.sarif
+          category: trivy

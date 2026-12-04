@@ -1,0 +1,48 @@
+---
+# push-bearer-scan.yaml
+name: Bearer Security Scan
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+jobs:
+  security_scan:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Run Bearer
+        shell: bash
+        env:
+          BEARER_VERSION: "2.0.2@sha256:b3482c311044d9dd0dc98e929bd08fa38a2ef75a4190af0a093de2b62cc76b21"
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -w /repo \
+            "docker.io/bearer/bearer:${BEARER_VERSION}" \
+            scan . \
+            --severity critical,high \
+            --format sarif \
+            --hide-progress-bar \
+            --exit-code 0 \
+            > "$RUNNER_TEMP/bearer.sarif"
+
+      - name: Upload SARIF to GitHub
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/bearer.sarif
+          category: bearer
