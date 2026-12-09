@@ -1,0 +1,30 @@
+{
+	"features": {
+		"ghcr.io/devcontainers-community/npm-features/prettier:1": {
+			"version": "1.1.0",
+			"resolved": "ghcr.io/devcontainers-community/npm-features/prettier@sha256:41aca434d43373d78b276d3cd89ecdce960e0b618ff0ee59f2ecee0810dbabe9",
+			"integrity": "sha256:41aca434d43373d78b276d3cd89ecdce960e0b618ff0ee59f2ecee0810dbabe9",
+			"dependsOn": ["ghcr.io/devcontainers/features/node"]
+		},
+		"ghcr.io/devcontainers/features/docker-in-docker:4": {
+			"version": "4.1.4",
+			"resolved": "ghcr.io/devcontainers/features/docker-in-docker@sha256:c3202a8024b7ccf5248b65c5574b5217149c77a1bec458e463ddb832a55362eb",
+			"integrity": "sha256:c3202a8024b7ccf5248b65c5574b5217149c77a1bec458e463ddb832a55362eb"
+		},
+		"ghcr.io/devcontainers/features/node": {
+			"version": "2.1.2",
+			"resolved": "ghcr.io/devcontainers/features/node@sha256:20ac718cc67e7999a9d3fbb8387f1a3a5d53ecbd41fe7c075ebadb8e9b431b17",
+			"integrity": "sha256:20ac718cc67e7999a9d3fbb8387f1a3a5d53ecbd41fe7c075ebadb8e9b431b17"
+		},
+		"ghcr.io/devcontainers/features/python:1": {
+			"version": "1.8.2",
+			"resolved": "ghcr.io/devcontainers/features/python@sha256:3ef2d12f8b479739b5975db7029250302b9b695c31103b8d409978fa27e9fbb5",
+			"integrity": "sha256:3ef2d12f8b479739b5975db7029250302b9b695c31103b8d409978fa27e9fbb5"
+		},
+		"ghcr.io/gccloudone-aurora-collab/devcontainer-features/enhanced-custom-root-ca:4": {
+			"version": "4.0.2",
+			"resolved": "ghcr.io/gccloudone-aurora-collab/devcontainer-features/enhanced-custom-root-ca@sha256:84d03284fc3248220d9004ebd9dc3f94c774f74c94183bb6f1ab8470faec5474",
+			"integrity": "sha256:84d03284fc3248220d9004ebd9dc3f94c774f74c94183bb6f1ab8470faec5474"
+		}
+	}
+}

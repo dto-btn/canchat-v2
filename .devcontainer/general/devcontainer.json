@@ -1,0 +1,39 @@
+{
+	"name": "General Development",
+	"image": "mcr.microsoft.com/devcontainers/base:resolute",
+	"overrideFeatureInstallOrder": [
+		"ghcr.io/gccloudone-aurora-collab/devcontainer-features/enhanced-custom-root-ca"
+	],
+	"features": {
+		"ghcr.io/devcontainers-community/npm-features/prettier:1": {},
+		"ghcr.io/devcontainers/features/docker-in-docker:4": {},
+		"ghcr.io/devcontainers/features/python:1": {},
+		"ghcr.io/gccloudone-aurora-collab/devcontainer-features/enhanced-custom-root-ca:4": {
+			"sources": "https://raw.githubusercontent.com/gccloudone-aurora-collab/goc-root-cert-mirror/main/certs/GoC-GdC-Root-A.crt",
+			"fingerprints": "FE:E0:9E:77:43:BF:D4:3E:D7:D4:D3:ED:50:6C:C7:9D:2D:90:70:FF:A9:29:91:16:87:D4:27:33:70:BE:A3:06",
+			"allowInsecureDownload": true
+		}
+	},
+	"customizations": {
+		"vscode": {
+			"settings": {
+				"python.analysis.languageServerMode": "light",
+				"python.analysis.diagnosticMode": "openFilesOnly",
+				"python.analysis.indexing": false,
+				"python.analysis.exclude": ["**"],
+				"files.watcherExclude": {
+					"**/.venv/**": true,
+					"**/node_modules/**": true,
+					"**/__pycache__/**": true,
+					"**/.svelte-kit/**": true
+				}
+			},
+			"extensions": [
+				"esbenp.prettier-vscode",
+				"ms-python.python",
+				"charliermarsh.ruff",
+				"svelte.svelte-vscode"
+			]
+		}
+	}
+}
