@@ -163,7 +163,7 @@ pytest-mock~=3.15.1
 # ==========================================
 # Transitive & Protocol Dependencies
 # ==========================================
-filelock==3.20.3
+filelock==4.3.0
 fonttools==4.60.2
 greenlet==3.3.0
 grpcio>=1.49.1,<=1.67.1
