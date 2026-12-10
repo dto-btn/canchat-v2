@@ -43,7 +43,7 @@
 		"@sveltejs/adapter-auto": "3.2.2",
 		"@sveltejs/adapter-static": "^3.0.2",
 		"@sveltejs/kit": "2.70.2",
-		"@sveltejs/vite-plugin-svelte": "^3.1.2",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@tailwindcss/typography": "^0.5.13",
 		"@types/file-saver": "^2.0.7",
 		"@types/sanitize-html": "^2.16.1",
@@ -70,7 +70,7 @@
 		"tailwindcss": "^3.3.3",
 		"tslib": "^2.4.1",
 		"typescript": "^5.5.4",
-		"vite": "^5.4.21",
+		"vite": "^8.4.2",
 		"vite-plugin-istanbul": "^7.2.1",
 		"vitest": "^4.0.15"
 	},
