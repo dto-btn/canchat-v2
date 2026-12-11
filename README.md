@@ -181,8 +181,10 @@ Run the standalone accessibility browser tests (no backend or signed-in session 
 ```bash
 npx playwright install chromium
 npx playwright test playwright/tests/e2e/accessibility --project=chromium-en --no-deps --reporter=list
+npx playwright test --project=a11y-components --reporter=list
 ```
 
+The component project covers message headings and page titles in both languages without a backend.
 The frontend CI workflow runs both suites. Browser coverage includes rendered navigation
 structure, image alternatives, accessible button names, permitted ARIA attributes,
 non-nested shared controls in English and French, shared text/placeholder contrast, keyboard focus indicators,

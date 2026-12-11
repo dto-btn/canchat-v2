@@ -7,7 +7,11 @@
 
 	import { ariaMessage, models, settings } from '$lib/stores';
 	import { user as _user } from '$lib/stores';
-	import { copyToClipboard as _copyToClipboard, formatDate } from '$lib/utils';
+	import {
+		copyToClipboard as _copyToClipboard,
+		formatDate,
+		getMessageHeadingPreview
+	} from '$lib/utils';
 
 	import Name from './Name.svelte';
 	import ProfileImage from './ProfileImage.svelte';
@@ -92,6 +96,14 @@
 </script>
 
 <div class=" flex w-full user-message" id="message-{message.id}">
+	<h2 class="sr-only">
+		{message.user
+			? $i18n.t('You')
+			: $settings.showUsername || $_user?.name !== user?.name
+				? (user?.name ?? $i18n.t('You'))
+				: $i18n.t('You')}:
+		{typeof message.content === 'string' ? getMessageHeadingPreview(message.content) : ''}
+	</h2>
 	{#if !($settings?.chatBubble ?? true)}
 		<div class="flex-shrink-0 mr-3">
 			<ProfileImage
@@ -227,7 +239,7 @@
 								: ' w-full'}"
 						>
 							{#if message.content}
-								<Markdown id={message.id} content={message.content} />
+								<Markdown id={message.id} content={message.content} inChatMessage />
 							{/if}
 						</div>
 					</div>

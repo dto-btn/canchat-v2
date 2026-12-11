@@ -33,7 +33,7 @@
 	import FaceSmile from '$lib/components/icons/FaceSmile.svelte';
 	import ReactionPicker from './Message/ReactionPicker.svelte';
 	import ChevronRight from '$lib/components/icons/ChevronRight.svelte';
-	import { formatDate } from '$lib/utils';
+	import { formatDate, getMessageHeadingPreview } from '$lib/utils';
 
 	export let message: any;
 	export let showUserProfile = true;
@@ -81,6 +81,10 @@
 			? 'max-w-full'
 			: 'max-w-5xl'} mx-auto group hover:bg-gray-300/5 dark:hover:bg-gray-700/5 transition relative"
 	>
+		<h2 class="sr-only">
+			{message.user?.name || $i18n.t('User')}:
+			{typeof message.content === 'string' ? getMessageHeadingPreview(message.content) : ''}
+		</h2>
 		{#if !edit}
 			<div
 				class=" absolute {showButtons ? '' : 'invisible group-hover:visible'} right-1 -top-2 z-10"
@@ -257,6 +261,7 @@
 						<Markdown
 							id={message.id}
 							content={message.content}
+							inChatMessage
 						/>{#if message.created_at !== message.updated_at}<span class="text-gray-500 text-[10px]"
 								>(edited)</span
 							>{/if}
