@@ -1,5 +1,6 @@
 import { WEBUI_API_BASE_URL } from '$lib/constants';
 import { SupportEmailError } from '$lib/apis/email/errors';
+import type { SupportEmailResponse } from '$lib/apis/email';
 
 type IssueItem = {
 	description: string;
@@ -7,7 +8,10 @@ type IssueItem = {
 	files?: null | FileList;
 };
 
-export const createIssue = async (token: string, issue: IssueItem) => {
+export const createIssue = async (
+	token: string,
+	issue: IssueItem
+): Promise<SupportEmailResponse> => {
 	const formData = new FormData();
 
 	formData.append('description', issue.description);

@@ -165,7 +165,11 @@ class TestSharedBehaviour:
         response = client.post(path, data=form)
 
         assert response.status_code == 200
-        assert response.json() == {"success": True, "messageId": "msg-123"}
+        assert response.json() == {
+            "success": True,
+            "messageId": "msg-123",
+            "omittedAttachments": [],
+        }
 
         [message] = fake_email_client.sent_messages
         assert message["senderAddress"] == SENDER
@@ -487,6 +491,7 @@ class TestSharedBehaviour:
         response = client.post(path, data=form, files=files)
 
         assert response.status_code == 200
+        assert response.json()["omittedAttachments"] == ["huge.png"]
         message = fake_email_client.sent_messages[0]
         assert [a["name"] for a in user_attachments(message)] == ["small.png"]
         assert "huge.png" in message["content"]["plainText"]
@@ -510,6 +515,7 @@ class TestSharedBehaviour:
         )
 
         assert response.status_code == 200
+        assert response.json()["omittedAttachments"] == ["large.png"]
         [message] = fake_email_client.sent_messages
         assert len(json.dumps(message).encode("utf-8")) <= 10_000_000
         assert user_attachments(message) == []
@@ -572,7 +578,10 @@ class TestSharedBehaviour:
             title,
             subject,
             SUBMITTER,
-            [*sections, *email_router.omitted_section(["second.png", "first.png"])],
+            [
+                *sections,
+                *email_router.omitted_section(["third.png", "second.png", "first.png"]),
+            ],
         )
         base_message["content"]["plainText"] = plain
         base_message["content"]["html"] = html
@@ -580,6 +589,7 @@ class TestSharedBehaviour:
             HttpRequest("POST", "https://localhost", json=base_message).body.encode()
         )
         monkeypatch.setattr(email_router, "MAX_EMAIL_MESSAGE_BYTES", limit)
+        monkeypatch.setattr(email_router, "MAX_ATTACHMENT_BYTES", 2 * (len(PNG) + 2048))
 
         response = client.post(
             path,
@@ -587,14 +597,21 @@ class TestSharedBehaviour:
             files=[
                 ("files", ("first.png", PNG + b"x" * 2048, "image/png")),
                 ("files", ("second.png", PNG + b"x" * 2048, "image/png")),
+                ("files", ("third.png", PNG, "image/png")),
             ],
         )
 
         assert response.status_code == 200
+        assert response.json()["omittedAttachments"] == [
+            "third.png",
+            "second.png",
+            "first.png",
+        ]
         [message] = fake_email_client.sent_messages
         assert user_attachments(message) == []
         assert "first.png" in message["content"]["plainText"]
         assert "second.png" in message["content"]["plainText"]
+        assert "third.png" in message["content"]["plainText"]
         assert (
             len(HttpRequest("POST", "https://localhost", json=message).body.encode())
             <= limit

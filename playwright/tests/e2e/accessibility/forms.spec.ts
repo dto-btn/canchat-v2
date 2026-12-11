@@ -53,6 +53,7 @@ test.beforeAll(async () => {
 								const i18n = createInstance();
 								await i18n.init({
 									lng: locale, fallbackLng: 'en-GB', returnEmptyString: false,
+									interpolation: { escapeValue: false },
 									resources: { 'fr-CA': { translation: fr } }
 								});
 								const components = { issue: IssueModal, suggestion: SuggestionModal, rating: RateComment, composer: RichTextInput };
@@ -248,6 +249,48 @@ for (const locale of ['en-GB', 'fr-CA']) {
 			await submit.focus();
 			await page.keyboard.press('Enter');
 			await expect(page.locator('#description')).toHaveCount(0);
+		});
+
+		test(`${form} reports omitted attachments in ${locale}`, async ({ page }) => {
+			let omittedAttachments: string[] | undefined;
+			await page.route(`**/api/v1/email/${form}`, async (route) => {
+				await route.fulfill({
+					json: { success: true, messageId: 'test', omittedAttachments }
+				});
+			});
+			for (omittedAttachments of [['écran.png', 'photo&<b>.jpg'], [], undefined]) {
+				await page.goto(`${baseURL}/__accessibility-forms?form=${form}&locale=${locale}`);
+				await page.locator('#description').fill('Test description');
+				if (form === 'issue') await page.locator('#stepsToReproduce').fill('Test steps');
+				await page.locator('form button[type="submit"]').focus();
+				await page.keyboard.press('Enter');
+				await expect(page.locator('#description')).toHaveCount(0);
+
+				if (omittedAttachments?.length) {
+					const message =
+						locale === 'fr-CA'
+							? "Votre signalement a été envoyé, mais ces pièces jointes étaient trop volumineuses et n'ont pas été envoyées : écran.png, photo&<b>.jpg"
+							: 'Your report was submitted, but these attachments were too large and were not sent: écran.png, photo&<b>.jpg';
+					const warning = page.locator('[data-sonner-toast][data-type="warning"]');
+					await expect(warning).toHaveText(
+						new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+					);
+					await expect(warning).toHaveAttribute('aria-live', 'assertive');
+					await expect(warning.locator('[data-title] b')).toHaveCount(0);
+					await expect(page.locator('[data-sonner-toast][data-type="success"]')).toHaveCount(0);
+					if (form === 'issue' && locale === 'en-GB') {
+						await page.waitForTimeout(4200);
+						await expect(warning).toBeVisible();
+					}
+					await warning
+						.getByRole('button', { name: locale === 'fr-CA' ? 'Fermer' : 'Close' })
+						.click();
+					await expect(warning).toHaveCount(0);
+				} else {
+					await expect(page.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
+					await expect(page.locator('[data-sonner-toast][data-type="warning"]')).toHaveCount(0);
+				}
+			}
 		});
 	}
 }

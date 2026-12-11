@@ -208,8 +208,8 @@ async def send_email(
     reply_to: str,
     attachments: List[dict],
     omitted: List[str],
-) -> str:
-    """Send an email to the support inboxes and return the Azure message id."""
+) -> tuple[Optional[str], List[str]]:
+    """Send an email and return its Azure message id and omitted filenames."""
     if not (
         AZURE_EMAIL_CONNECTION_STRING
         and EMAIL_SENDER_ADDRESS
@@ -289,7 +289,7 @@ async def send_email(
             detail="Failed to send email.",
         )
 
-    return result.get("id")
+    return result.get("id"), omitted
 
 
 async def rate_limited_user(user=Depends(get_verified_user)):
@@ -326,7 +326,7 @@ async def report_issue(
         subject = f"CANCHAT Issue Report - {submitter}"
         attachments, omitted = await build_attachments(files)
 
-        message_id = await send_email(
+        message_id, omitted = await send_email(
             subject=subject,
             title="Issue Report",
             sections=[
@@ -339,7 +339,11 @@ async def report_issue(
         )
 
         log.info(f"Issue report sent: {message_id}")
-        return {"success": True, "messageId": message_id}
+        return {
+            "success": True,
+            "messageId": message_id,
+            "omittedAttachments": omitted,
+        }
 
     except HTTPException:
         raise
@@ -369,7 +373,7 @@ async def submit_suggestion(
         subject = f"CANCHAT Suggestion - {submitter}"
         attachments, omitted = await build_attachments(files)
 
-        message_id = await send_email(
+        message_id, omitted = await send_email(
             subject=subject,
             title="Suggestion",
             sections=[("Suggestion", description)],
@@ -379,7 +383,11 @@ async def submit_suggestion(
         )
 
         log.info(f"Suggestion sent: {message_id}")
-        return {"success": True, "messageId": message_id}
+        return {
+            "success": True,
+            "messageId": message_id,
+            "omittedAttachments": omitted,
+        }
 
     except HTTPException:
         raise

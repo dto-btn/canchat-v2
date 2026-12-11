@@ -1550,6 +1550,7 @@
 	"Your Domain:": "",
 	"Your entire contribution will go directly to the plugin developer; Open WebUI does not take any percentage. However, the chosen funding platform might have its own fees.": "",
 	"Your report is too large. Reduce its size and try again.": "",
+	"Your report was submitted, but these attachments were too large and were not sent: {{files}}": "",
 	"Your session expired. Sign in again to restore your work.": "",
 	"Youtube": "",
 	"Youtube Loader Settings": ""

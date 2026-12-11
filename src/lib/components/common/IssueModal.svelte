@@ -83,13 +83,25 @@
 			loading = true;
 			error = '';
 
-			await createIssue(getRequestToken(), {
+			const response = await createIssue(getRequestToken(), {
 				description,
 				stepsToReproduce,
 				files
 			});
 
-			toast.success($i18n.t('Thank you! Your issue has been submitted successfully.'));
+			if (response.omittedAttachments?.length) {
+				toast.warning(
+					$i18n.t(
+						'Your report was submitted, but these attachments were too large and were not sent: {{files}}',
+						{
+							files: response.omittedAttachments.join(', ')
+						}
+					),
+					{ duration: Infinity, important: true, cancel: { label: $i18n.t('Close') } }
+				);
+			} else {
+				toast.success($i18n.t('Thank you! Your issue has been submitted successfully.'));
+			}
 			closeModal();
 		} catch (err) {
 			console.error(err);
