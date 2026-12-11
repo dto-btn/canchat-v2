@@ -217,7 +217,7 @@ async def send_email(
     ):
         log.error("Email service is not configured")
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Email service is not configured.",
         )
 

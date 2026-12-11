@@ -193,13 +193,13 @@ class TestSharedBehaviour:
             "to": [{"address": SUPPORT_INBOX}, {"address": "second@example.gc.ca"}]
         }
 
-    def test_no_recipients_returns_500(
+    def test_no_recipients_returns_503(
         self, client, fake_email_client, monkeypatch, path, form, subject, title
     ):
         monkeypatch.setattr(email_router, "EMAIL_SUPPORT_RECIPIENTS", [])
         response = client.post(path, data=form)
 
-        assert response.status_code == 500
+        assert response.status_code == 503
         assert response.json()["detail"] == "Email service is not configured."
         assert fake_email_client.sent_messages == []
 
@@ -680,13 +680,24 @@ class TestSharedBehaviour:
         assert response.status_code == 401
         assert fake_email_client.sent_messages == []
 
-    def test_not_configured_returns_500(
-        self, client, fake_email_client, monkeypatch, path, form, subject, title
+    @pytest.mark.parametrize(
+        "setting", ["AZURE_EMAIL_CONNECTION_STRING", "EMAIL_SENDER_ADDRESS"]
+    )
+    def test_not_configured_returns_503(
+        self,
+        client,
+        fake_email_client,
+        monkeypatch,
+        path,
+        form,
+        subject,
+        title,
+        setting,
     ):
-        monkeypatch.setattr(email_router, "AZURE_EMAIL_CONNECTION_STRING", "")
+        monkeypatch.setattr(email_router, setting, "")
         response = client.post(path, data=form)
 
-        assert response.status_code == 500
+        assert response.status_code == 503
         assert response.json()["detail"] == "Email service is not configured."
         assert fake_email_client.sent_messages == []
 
