@@ -48,6 +48,7 @@ class FakeEmailClient:
     result = {"id": "msg-123", "status": "Succeeded"}
     error = None
     result_error = None
+    send_delay = 0
     result_delay = 0
 
     @classmethod
@@ -61,6 +62,8 @@ class FakeEmailClient:
         return False
 
     async def begin_send(self, message, **kwargs):
+        if FakeEmailClient.send_delay:
+            await asyncio.sleep(FakeEmailClient.send_delay)
         if FakeEmailClient.error:
             raise FakeEmailClient.error
         FakeEmailClient.sent_messages.append(message)
@@ -85,6 +88,7 @@ def fake_email_client(monkeypatch):
     FakeEmailClient.result = {"id": "msg-123", "status": "Succeeded"}
     FakeEmailClient.error = None
     FakeEmailClient.result_error = None
+    FakeEmailClient.send_delay = 0
     FakeEmailClient.result_delay = 0
 
     monkeypatch.setattr(email_router, "EmailClient", FakeEmailClient)
@@ -582,6 +586,29 @@ class TestSharedBehaviour:
         fake_email_client.result_delay = 1
         response = client.post(path, data=form)
 
+        assert response.status_code == 504
+        assert response.json()["detail"] == "Timed out sending email."
+
+    def test_initial_send_timeout_returns_504(
+        self, client, fake_email_client, monkeypatch, path, form, subject, title
+    ):
+        monkeypatch.setattr(email_router, "EMAIL_SEND_TIMEOUT_SECONDS", 0.02)
+        fake_email_client.send_delay = 0.1
+        response = client.post(path, data=form)
+
+        assert response.status_code == 504
+        assert response.json()["detail"] == "Timed out sending email."
+        assert fake_email_client.sent_messages == []
+
+    def test_send_and_poll_share_timeout(
+        self, client, fake_email_client, monkeypatch, path, form, subject, title
+    ):
+        monkeypatch.setattr(email_router, "EMAIL_SEND_TIMEOUT_SECONDS", 0.1)
+        fake_email_client.send_delay = 0.07
+        fake_email_client.result_delay = 0.07
+        response = client.post(path, data=form)
+
+        assert len(fake_email_client.sent_messages) == 1
         assert response.status_code == 504
         assert response.json()["detail"] == "Timed out sending email."
 

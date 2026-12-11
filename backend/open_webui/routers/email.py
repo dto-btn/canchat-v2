@@ -261,13 +261,12 @@ async def send_email(
         async with EmailClient.from_connection_string(
             AZURE_EMAIL_CONNECTION_STRING
         ) as client:
-            # The SDK polls every 30s by default; poll faster and cap the wait.
-            poller = await client.begin_send(
-                message, polling_interval=EMAIL_POLLING_INTERVAL_SECONDS
-            )
-            result = await asyncio.wait_for(
-                poller.result(), timeout=EMAIL_SEND_TIMEOUT_SECONDS
-            )
+            # The SDK polls every 30s by default; poll faster and cap the total wait.
+            async with asyncio.timeout(EMAIL_SEND_TIMEOUT_SECONDS):
+                poller = await client.begin_send(
+                    message, polling_interval=EMAIL_POLLING_INTERVAL_SECONDS
+                )
+                result = await poller.result()
     except asyncio.TimeoutError:
         log.error("Timed out waiting for the email send to complete")
         raise HTTPException(
