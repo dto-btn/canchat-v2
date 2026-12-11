@@ -27,6 +27,8 @@
 	import Markdown from '$lib/components/chat/Messages/Markdown.svelte';
 	import WebSearchResults from '$lib/components/chat/Messages/ResponseMessage/WebSearchResults.svelte';
 	import MessageInput from '$lib/components/chat/MessageInput.svelte';
+	import KnowledgeItem from '$lib/components/workspace/Knowledge/KnowledgeItem.svelte';
+	import ReactionPicker from '$lib/components/channel/Messages/Message/ReactionPicker.svelte';
 	import { Toaster } from 'svelte-sonner';
 	import CodeBlock from '$lib/components/chat/Messages/CodeBlock.svelte';
 	import CodeEditor from '$lib/components/common/CodeEditor.svelte';
@@ -42,6 +44,8 @@
 	const controlsOnly = new URLSearchParams(location.search).has('controls');
 	const touchControls = new URLSearchParams(location.search).has('touch-controls');
 	const keyboardNav = new URLSearchParams(location.search).get('scenario') === 'keyboard-nav';
+	const knowledgeOnly = new URLSearchParams(location.search).has('knowledge');
+	const reactionOnly = new URLSearchParams(location.search).has('reaction');
 	const i18n = createInstance();
 	i18n.init({
 		lng: locale,
@@ -129,6 +133,9 @@
 		]);
 		history.messages.response.content = '```\nUnformatted text\n```';
 	}
+	let knowledgeOpenCount = 0;
+	let knowledgeDeleteCount = 0;
+	let showReactionToolbar = false;
 </script>
 
 <Toaster />
@@ -234,6 +241,31 @@
 			files={[{ type: 'image', url: '/static/favicon.png' }]}
 		/>
 	</div>
+{:else if knowledgeOnly}
+	<KnowledgeItem
+		item={{
+			id: 'test-knowledge',
+			name: 'Test knowledge base',
+			description: 'A knowledge card used to verify menu behavior.',
+			updated_at: 1700000000,
+			user: { name: 'Alex', email: 'alex@example.com' }
+		}}
+		on:open={() => knowledgeOpenCount++}
+		on:delete={() => knowledgeDeleteCount++}
+	/>
+	<output aria-label="Knowledge opens">{knowledgeOpenCount}</output>
+	<output aria-label="Knowledge deletes">{knowledgeDeleteCount}</output>
+{:else if reactionOnly}
+	<div id="reaction-container" class="group">
+		<div id="reaction-toolbar" class={showReactionToolbar ? '' : 'invisible group-hover:visible'}>
+			<ReactionPicker
+				onOpen={() => (showReactionToolbar = true)}
+				onClose={() => (showReactionToolbar = false)}
+			>
+				<span>Add reaction</span>
+			</ReactionPicker>
+		</div>
+	</div>
 {:else}
 	<button id="before">Before</button>
 	<div>
@@ -296,7 +328,11 @@
 	</ChatMenu>
 	<output aria-label="Changes">{changed}</output>
 	<output aria-label="Announcement">{$ariaMessage}</output>
-	<ChatItem id="keyboard-chat" title="Keyboard chat" />
+	<ChatItem
+		id="keyboard-chat"
+		title="Keyboard chat"
+		isCurrentChat={new URLSearchParams(location.search).has('current-chat')}
+	/>
 	<Collapsible title="Advanced Params">
 		<div slot="content">
 			<button class="outline-none">Default</button>
