@@ -218,8 +218,8 @@ async def get_all_mcp_tools(request: Request) -> Dict[str, List]:
                         log.exception(
                             "Error getting tools from built-in server %s", name
                         )
-    except Exception as e:
-        log.exception(f"Error getting built-in MCP tools: {e}")
+    except Exception:
+        log.exception("Error getting built-in MCP tools")
 
     # Then, get tools from external MCP servers (if any configured)
     try:
@@ -553,7 +553,7 @@ async def restart_builtin_server(
     except HTTPException:
         raise
     except BuiltinServerBusy as e:
-        raise HTTPException(status_code=409, detail=str(e))
+        raise HTTPException(status_code=409, detail=str(e)) from e
     except Exception as e:
         log.exception(f"Error restarting built-in MCP server: {e}")
         raise HTTPException(

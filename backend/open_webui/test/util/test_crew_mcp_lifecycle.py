@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from threading import Barrier, Event
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -550,6 +551,7 @@ def test_real_builtin_session_reuses_process_and_cleans_up(
                     restart_builtin_server(request, "time_server", user=object())
                 )
             assert exc.value.status_code == 409
+            assert isinstance(exc.value.__cause__, BuiltinServerBusy)
         with owner.session("time_server"):
             assert int(pid_file.read_text()) == first_pid
         owner.restart("time_server")
@@ -560,3 +562,403 @@ def test_real_builtin_session_reuses_process_and_cleans_up(
         asyncio.run(manager.cleanup())
     wait_for_exit(second_pid)
     assert owner.status("time_server") == "idle"
+
+
+def test_sharepoint_startups_do_not_block_other_sessions_or_shutdown(monkeypatch):
+    from mcp_backend.management.builtin_sessions import (
+        BuiltinServerBusy,
+        BuiltinSessions,
+    )
+
+    owner = BuiltinSessions()
+    both_starting = Barrier(3)
+    release = Event()
+    closed = []
+
+    def open_session(name, token):
+        if name.endswith("_sharepoint_server"):
+            both_starting.wait(timeout=5)
+            assert release.wait(timeout=5)
+        return (
+            SimpleNamespace(
+                thread=SimpleNamespace(is_alive=lambda: True),
+                close=lambda: closed.append((name, token)),
+            ),
+            [],
+        )
+
+    monkeypatch.setattr(owner, "_open", open_session)
+    monkeypatch.setattr(owner, "_parameters", lambda name, token: None)
+
+    def use_sharepoint(token):
+        with owner.session("mpo_sharepoint_server", token):
+            pass
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(use_sharepoint, token) for token in ("one", "two")]
+        try:
+            both_starting.wait(timeout=5)
+            with owner.session("time_server"):
+                pass
+            with pytest.raises(BuiltinServerBusy, match="in use"):
+                owner.restart("mpo_sharepoint_server")
+            cleanup = executor.submit(owner.cleanup)
+            deadline = time.monotonic() + 5
+            while not owner._closing and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert owner._closing
+            assert not cleanup.done()
+        finally:
+            release.set()
+        for future in futures:
+            future.result(timeout=5)
+        cleanup.result(timeout=5)
+    assert sorted(
+        token for name, token in closed if name == "mpo_sharepoint_server"
+    ) == [
+        "one",
+        "two",
+    ]
+
+
+def test_persistent_start_is_single_flight_and_does_not_block_other_servers(
+    monkeypatch,
+):
+    from mcp_backend.management.builtin_sessions import BuiltinSessions
+
+    owner = BuiltinSessions()
+    starting = Event()
+    release = Event()
+    opened = []
+
+    def open_session(name, _token):
+        opened.append(name)
+        if name == "time_server":
+            starting.set()
+            assert release.wait(timeout=5)
+        return (
+            SimpleNamespace(
+                thread=SimpleNamespace(is_alive=lambda: True), close=lambda: None
+            ),
+            [],
+        )
+
+    monkeypatch.setattr(owner, "_open", open_session)
+
+    def use(name):
+        with owner.session(name):
+            pass
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        first = executor.submit(use, "time_server")
+        try:
+            assert starting.wait(timeout=5)
+            second = executor.submit(use, "time_server")
+            executor.submit(use, "news_server").result(timeout=5)
+        finally:
+            release.set()
+        first.result(timeout=5)
+        second.result(timeout=5)
+    assert opened.count("time_server") == 1
+    owner.cleanup()
+
+
+def test_slow_sharepoint_discovery_does_not_block_other_sessions(monkeypatch):
+    from mcp_backend.management.builtin_sessions import BuiltinSessions
+
+    owner = BuiltinSessions()
+    starting = Event()
+    release = Event()
+
+    def open_session(name, _token):
+        if name.endswith("_sharepoint_server"):
+            starting.set()
+            assert release.wait(timeout=5)
+        return (
+            SimpleNamespace(
+                thread=SimpleNamespace(is_alive=lambda: True), close=lambda: None
+            ),
+            [],
+        )
+
+    monkeypatch.setattr(owner, "_open", open_session)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        discovery = executor.submit(owner.describe, "mpo_sharepoint_server")
+        try:
+            assert starting.wait(timeout=5)
+            with owner.session("time_server"):
+                pass
+        finally:
+            release.set()
+        assert discovery.result(timeout=5) == []
+    owner.cleanup()
+
+
+def test_restart_startup_does_not_block_other_servers_and_shutdown_waits(monkeypatch):
+    from mcp_backend.management.builtin_sessions import (
+        BuiltinServerBusy,
+        BuiltinSessions,
+    )
+
+    owner = BuiltinSessions()
+    starting = Event()
+    release = Event()
+
+    def open_session(name, _token):
+        if name == "time_server":
+            starting.set()
+            assert release.wait(timeout=5)
+        return (
+            SimpleNamespace(
+                thread=SimpleNamespace(is_alive=lambda: True), close=lambda: None
+            ),
+            [],
+        )
+
+    monkeypatch.setattr(owner, "_open", open_session)
+    monkeypatch.setattr(owner, "_parameters", lambda name, token: None)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        restart = executor.submit(owner.restart, "time_server")
+        try:
+            assert starting.wait(timeout=5)
+            with owner.session("news_server"):
+                pass
+            with pytest.raises(BuiltinServerBusy, match="in use"):
+                with owner.session("time_server"):
+                    pass
+            cleanup = executor.submit(owner.cleanup)
+            deadline = time.monotonic() + 5
+            while not owner._closing and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert owner._closing
+            assert not cleanup.done()
+        finally:
+            release.set()
+        restart.result(timeout=5)
+        cleanup.result(timeout=5)
+    assert not owner._sessions
+
+
+def test_concurrent_failed_sharepoint_closes_are_all_retained(monkeypatch):
+    from mcp_backend.management.builtin_sessions import BuiltinSessions
+
+    owner = BuiltinSessions()
+    both_active = Barrier(2)
+    adapters = []
+
+    def open_session(name, token):
+        def fail_close():
+            raise RuntimeError(f"close failed for {token}")
+
+        adapter = SimpleNamespace(close=fail_close)
+        adapters.append(adapter)
+        return adapter, []
+
+    monkeypatch.setattr(owner, "_open", open_session)
+
+    def use(token):
+        with pytest.raises(RuntimeError, match="close failed"):
+            with owner.session("mpo_sharepoint_server", token):
+                both_active.wait(timeout=5)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(use, token) for token in ("one", "two")]
+        for future in futures:
+            future.result(timeout=5)
+
+    assert len(owner._failed_close["mpo_sharepoint_server"]) == 2
+    assert not owner._active
+    for adapter in adapters:
+        adapter.close = lambda: None
+    owner.cleanup()
+    assert not owner._failed_close
+
+
+def test_failed_sharepoint_start_releases_reservation_and_retains_live_session(
+    monkeypatch,
+):
+    from mcp_backend.management import builtin_sessions as sessions_module
+
+    owner = sessions_module.BuiltinSessions()
+    adapters = []
+
+    class FailedSession:
+        def __init__(self, _parameters):
+            self.thread = SimpleNamespace(is_alive=lambda: True)
+            adapters.append(self)
+
+        def start(self):
+            raise RuntimeError("startup failed")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(owner, "_parameters", lambda name, token: None)
+    monkeypatch.setattr(sessions_module, "_Session", FailedSession)
+    with pytest.raises(RuntimeError, match="startup failed"):
+        with owner.session("mpo_sharepoint_server"):
+            pass
+    assert not owner._active
+    assert owner._failed_close == {"mpo_sharepoint_server": adapters}
+    owner.cleanup()
+
+
+def test_discovery_does_not_repopulate_cache_after_restart(monkeypatch):
+    from mcp_backend.management.builtin_sessions import BuiltinSessions
+
+    owner = BuiltinSessions()
+    released_session = Event()
+    release_discovery = Event()
+    definition = SimpleNamespace(name="tool")
+    fake_session = SimpleNamespace(close=lambda: None)
+    monkeypatch.setattr(
+        owner,
+        "_open",
+        lambda name, token: (fake_session, [SimpleNamespace(definition=definition)]),
+    )
+    monkeypatch.setattr(owner, "_parameters", lambda name, token: None)
+    original_session = owner.session
+
+    @contextmanager
+    def delayed_session(name):
+        with original_session(name) as tools:
+            yield tools
+        released_session.set()
+        assert release_discovery.wait(timeout=5)
+
+    monkeypatch.setattr(owner, "session", delayed_session)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(owner.describe, "mpo_sharepoint_server")
+        try:
+            assert released_session.wait(timeout=5)
+            owner.restart("mpo_sharepoint_server")
+        finally:
+            release_discovery.set()
+        assert future.result(timeout=5) == [definition]
+    assert "mpo_sharepoint_server" not in owner._sharepoint_tools
+
+
+@pytest.mark.parametrize("finished", [False, True])
+def test_tool_timeout_cancels_only_unfinished_call(monkeypatch, finished):
+    from mcp import StdioServerParameters
+    from mcp_backend.management import builtin_sessions as sessions_module
+
+    class Future:
+        cancelled = False
+
+        def result(self, timeout=None):
+            if not finished:
+                assert timeout == 120
+            raise TimeoutError("server timeout" if finished else "wait timeout")
+
+        def done(self):
+            return finished
+
+        def cancel(self):
+            self.cancelled = True
+
+    future = Future()
+    monkeypatch.setattr(
+        sessions_module.asyncio, "run_coroutine_threadsafe", lambda call, loop: future
+    )
+    session = sessions_module._Session(StdioServerParameters(command="unused"))
+    session.client = SimpleNamespace(call_tool=lambda name, args: object())
+    session.thread = SimpleNamespace(is_alive=lambda: True)
+    owner = sessions_module.BuiltinSessions()
+    monkeypatch.setattr(owner, "_open", lambda name, token: (session, []))
+    try:
+        message = (
+            "server timeout" if finished else "Timed out calling built-in MCP tool"
+        )
+        with pytest.raises(TimeoutError, match=message):
+            with owner.session("time_server"):
+                session.call("search", {})
+        assert future.cancelled is not finished
+        assert not owner._active
+    finally:
+        session.loop.close()
+
+
+@pytest.mark.parametrize("crew_fails", [False, True])
+def test_sharepoint_close_failure_preserves_result_and_tracks_session(
+    crew_mcp_module, monkeypatch, tmp_path, caplog, crew_fails
+):
+    from mcp_backend.management.builtin_sessions import BuiltinSessions
+
+    owner = BuiltinSessions()
+
+    def close():
+        raise RuntimeError("close failed")
+
+    adapter = SimpleNamespace(
+        thread=SimpleNamespace(is_alive=lambda: True), close=close
+    )
+    monkeypatch.setattr(
+        owner,
+        "_open",
+        lambda name, token: (adapter, [SimpleNamespace(name="tool")]),
+    )
+    monkeypatch.setattr(crew_mcp_module, "builtin_sessions", owner)
+    monkeypatch.setattr(crew_mcp_module, "Agent", lambda **kwargs: object())
+    monkeypatch.setattr(crew_mcp_module, "Task", lambda **kwargs: object())
+
+    class FakeCrew:
+        def __init__(self, **kwargs):
+            pass
+
+        def kickoff(self):
+            if crew_fails:
+                raise RuntimeError("crew failed")
+            return "successful result"
+
+    monkeypatch.setattr(crew_mcp_module, "Crew", FakeCrew)
+    server_path = tmp_path / "sharepoint_server.py"
+    server_path.touch()
+    manager = crew_mcp_module.CrewMCPManager()
+    manager._sharepoint_server_paths = {"MPO": server_path}
+    monkeypatch.setattr(manager, "get_azure_llm_config", lambda: object())
+    monkeypatch.setattr(manager, "_crewai_tools", lambda tools: tools)
+
+    result, _ = manager.run_sharepoint_crew("MPO", "query")
+
+    assert ("crew failed" if crew_fails else "successful result") in result
+    assert "Failed to close MPO SharePoint session" in caplog.text
+    assert owner._failed_close == {"mpo_sharepoint_server": [adapter]}
+    assert not owner._active
+    adapter.close = lambda: None
+    owner.cleanup()
+
+
+@pytest.mark.parametrize(
+    ("setting", "expected_token"),
+    [(None, "request-token"), ("true", "request-token"), ("false", None)],
+)
+def test_socket_sharepoint_access_setting(monkeypatch, setting, expected_token):
+    from mcp_backend.routers import crew_mcp
+    from open_webui.socket import main as socket_main
+
+    captured = []
+    manager = SimpleNamespace(
+        get_available_tools=lambda: [{"name": "tool"}],
+        run_intelligent_crew=lambda query, tools, token: (
+            captured.append(token) or "ok",
+            {},
+            None,
+        ),
+    )
+    monkeypatch.setattr(crew_mcp, "crew_mcp_manager", manager)
+    monkeypatch.setitem(
+        socket_main.SESSION_POOL,
+        "test-sid",
+        {"id": "user", "graph_access_token": "request-token"},
+    )
+    monkeypatch.setattr(socket_main.sio, "emit", AsyncMock())
+    if setting is None:
+        monkeypatch.delenv("SHP_USE_DELEGATED_ACCESS", raising=False)
+    else:
+        monkeypatch.setenv("SHP_USE_DELEGATED_ACCESS", setting)
+
+    asyncio.run(socket_main.crew_mcp_query("test-sid", {"query": "query"}))
+
+    assert captured == [expected_token]
+    assert socket_main.sio.emit.await_args_list[-1].args[0] == "crew-mcp-result"

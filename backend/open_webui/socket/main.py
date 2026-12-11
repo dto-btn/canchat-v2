@@ -484,7 +484,7 @@ async def crew_mcp_query(sid, data):
             )
 
         use_delegated_access = os.getenv(
-            "SHP_USE_DELEGATED_ACCESS", "false"
+            "SHP_USE_DELEGATED_ACCESS", "true"
         ).lower() in ("true", "1", "yes")
 
         log.info(f"crew-mcp-query:  SHP_USE_DELEGATED_ACCESS={use_delegated_access}")

@@ -60,6 +60,12 @@ request's delegated token. Admin restart is refused while a session is in use;
 an idle status means that no session is currently active. Each backend worker
 owns its own sessions.
 
+Built-in tool calls time out after 120 seconds and request cancellation. A
+server that does not respond to cancellation may still need cleanup before it
+can be restarted. Socket and REST requests default to delegated SharePoint
+access when `SHP_USE_DELEGATED_ACCESS` is unset; set it to `false` explicitly
+to use application access.
+
 ### Naming convention
 
 | Item                          | Pattern                          | Example                     |
