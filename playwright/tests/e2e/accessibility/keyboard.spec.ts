@@ -156,6 +156,11 @@ for (const locale of ['en-GB', 'fr-CA']) {
 		await expect(messages.nth(1)).toBeFocused();
 		await expect(messages.nth(1).getByText('14/11/2023 at', { exact: false })).toBeVisible();
 		await page.keyboard.press('Enter');
+		const language = messages.nth(1).getByRole('button', {
+			name: locale === 'fr-CA' ? /^Langue de la réponse:/ : /^Response language:/
+		});
+		await expect(language).toBeFocused();
+		await page.keyboard.press('ArrowRight');
 		const edit = messages
 			.nth(1)
 			.getByRole('button', { name: locale === 'fr-CA' ? 'Modifier' : 'Edit', exact: true });
@@ -165,6 +170,9 @@ for (const locale of ['en-GB', 'fr-CA']) {
 		await page.keyboard.press('Escape');
 		await expect(messages.nth(1)).toBeFocused();
 		await page.keyboard.press('Enter');
+		await expect(language).toBeFocused();
+		await page.keyboard.press('ArrowRight');
+		await expect(edit).toBeFocused();
 		await page.keyboard.press('ArrowRight');
 		const copy = messages.nth(1).locator('.copy-response-button');
 		await expect(copy).toBeFocused();
