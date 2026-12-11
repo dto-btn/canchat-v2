@@ -169,6 +169,7 @@
 						id="description"
 						bind:value={description}
 						rows="4"
+						maxlength={20000}
 						required
 						placeholder={$i18n.t('Please describe your suggestion in detail')}
 						class="w-full resize-none rounded-lg py-2 px-4 text-sm bg-gray-100 dark:text-gray-300 dark:bg-gray-850 border border-gray-200 dark:border-gray-700 outline-none"
