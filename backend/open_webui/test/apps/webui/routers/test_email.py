@@ -9,11 +9,16 @@ message instead of sending it. No database, network or Azure account is used.
 
 import asyncio
 import base64
+import json
 from types import SimpleNamespace
 from urllib.parse import quote
 
 import pytest
+from azure.communication.email.aio import EmailClient as AzureEmailClient
+from azure.core.credentials import AzureKeyCredential
 from azure.core.exceptions import HttpResponseError
+from azure.core.pipeline.transport import AsyncHttpTransport
+from azure.core.rest import HttpRequest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -453,6 +458,114 @@ class TestSharedBehaviour:
         assert "huge.png" in message["content"]["plainText"]
         assert "Attachments omitted" in message["content"]["plainText"]
 
+    def test_omits_attachment_when_complete_message_exceeds_limit(
+        self, client, fake_email_client, path, form, subject, title
+    ):
+        form = {
+            **form,
+            "description": "😀" * email_router.MAX_TEXT_LENGTH,
+            **(
+                {"stepsToReproduce": "😀" * email_router.MAX_TEXT_LENGTH}
+                if "stepsToReproduce" in form
+                else {}
+            ),
+        }
+        image = PNG + b"x" * (email_router.MAX_ATTACHMENT_BYTES - len(PNG))
+        response = client.post(
+            path, data=form, files=[("files", ("large.png", image, "image/png"))]
+        )
+
+        assert response.status_code == 200
+        [message] = fake_email_client.sent_messages
+        assert len(json.dumps(message).encode("utf-8")) <= 10_000_000
+        assert user_attachments(message) == []
+        assert "large.png" in message["content"]["plainText"]
+
+    def test_rejects_message_that_exceeds_limit_without_user_attachments(
+        self, client, fake_email_client, monkeypatch, path, form, subject, title
+    ):
+        monkeypatch.setattr(email_router, "MAX_EMAIL_MESSAGE_BYTES", 1)
+
+        response = client.post(path, data=form)
+
+        assert response.status_code == 413
+        assert fake_email_client.sent_messages == []
+
+    def test_serialized_size_boundary(
+        self, client, fake_email_client, monkeypatch, path, form, subject, title
+    ):
+        assert client.post(path, data=form).status_code == 200
+        message = fake_email_client.sent_messages[-1]
+        size = len(HttpRequest("POST", "https://localhost", json=message).body.encode())
+
+        monkeypatch.setattr(email_router, "MAX_EMAIL_MESSAGE_BYTES", size)
+        assert client.post(path, data=form).status_code == 200
+        monkeypatch.setattr(email_router, "MAX_EMAIL_MESSAGE_BYTES", size - 1)
+        assert client.post(path, data=form).status_code == 413
+        assert len(fake_email_client.sent_messages) == 2
+
+    def test_rejects_if_omission_notice_still_exceeds_limit(
+        self, client, fake_email_client, monkeypatch, path, form, subject, title
+    ):
+        assert client.post(path, data=form).status_code == 200
+        message = fake_email_client.sent_messages.pop()
+        limit = len(
+            HttpRequest("POST", "https://localhost", json=message).body.encode()
+        )
+        monkeypatch.setattr(email_router, "MAX_EMAIL_MESSAGE_BYTES", limit)
+
+        response = client.post(
+            path, data=form, files=[("files", ("image.png", PNG, "image/png"))]
+        )
+
+        assert response.status_code == 413
+        assert fake_email_client.sent_messages == []
+
+    def test_rechecks_after_each_omission(
+        self, client, fake_email_client, monkeypatch, path, form, subject, title
+    ):
+        assert client.post(path, data=form).status_code == 200
+        base_message = fake_email_client.sent_messages.pop()
+        sections = (
+            [
+                ("Description", form["description"]),
+                ("Steps to Reproduce", form["stepsToReproduce"]),
+            ]
+            if "stepsToReproduce" in form
+            else [("Suggestion", form["description"])]
+        )
+        plain, html = email_router.build_email_body(
+            title,
+            subject,
+            SUBMITTER,
+            [*sections, *email_router.omitted_section(["second.png", "first.png"])],
+        )
+        base_message["content"]["plainText"] = plain
+        base_message["content"]["html"] = html
+        limit = len(
+            HttpRequest("POST", "https://localhost", json=base_message).body.encode()
+        )
+        monkeypatch.setattr(email_router, "MAX_EMAIL_MESSAGE_BYTES", limit)
+
+        response = client.post(
+            path,
+            data=form,
+            files=[
+                ("files", ("first.png", PNG + b"x" * 2048, "image/png")),
+                ("files", ("second.png", PNG + b"x" * 2048, "image/png")),
+            ],
+        )
+
+        assert response.status_code == 200
+        [message] = fake_email_client.sent_messages
+        assert user_attachments(message) == []
+        assert "first.png" in message["content"]["plainText"]
+        assert "second.png" in message["content"]["plainText"]
+        assert (
+            len(HttpRequest("POST", "https://localhost", json=message).body.encode())
+            <= limit
+        )
+
     def test_polls_with_short_interval(
         self, client, fake_email_client, path, form, subject, title
     ):
@@ -602,6 +715,48 @@ class TestSuggestionFields:
             "Suggestion:\nAdd a dark mode toggle to the sidebar" in content["plainText"]
         )
         assert "Steps to Reproduce" not in content["plainText"]
+
+
+def test_size_measurement_matches_sdk_request(client, fake_email_client):
+    response = client.post(
+        "/api/v1/email/issue",
+        data={**ISSUE_FORM, "description": 'Unicode 😀, quotes " and <markup>'},
+        files=[("files", ("image.png", PNG, "image/png"))],
+    )
+    assert response.status_code == 200
+    [message] = fake_email_client.sent_messages
+    expected_body = HttpRequest("POST", "https://localhost", json=message).body
+    captured = []
+
+    class CaptureTransport(AsyncHttpTransport):
+        async def open(self):
+            pass
+
+        async def close(self):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            await self.close()
+
+        async def send(self, request, **kwargs):
+            captured.append(request.body)
+            raise RuntimeError("request captured")
+
+    async def capture_request():
+        async with AzureEmailClient(
+            endpoint="https://example.com",
+            credential=AzureKeyCredential("YWJjZA=="),
+            transport=CaptureTransport(),
+        ) as sdk_client:
+            with pytest.raises(RuntimeError, match="request captured"):
+                await sdk_client.begin_send(message)
+
+    asyncio.run(capture_request())
+    assert captured == [expected_body]
+    assert len(captured[0].encode("utf-8")) <= email_router.MAX_EMAIL_MESSAGE_BYTES
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────

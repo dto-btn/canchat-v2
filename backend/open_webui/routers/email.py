@@ -7,6 +7,7 @@ from typing import List, Optional
 
 from azure.communication.email.aio import EmailClient
 from azure.core.exceptions import HttpResponseError
+from azure.core.rest import HttpRequest
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from fastapi import (
     APIRouter,
@@ -45,9 +46,9 @@ templates = Environment(
 LOGO_CID = "canchat-logo"
 LOGO_PATH = EMAIL_TEMPLATES_DIR / "canchat-logo.png"
 
-# Azure caps a message at 10 MB including base64 overhead (~4/3), so keep the
-# raw attachment total well under that.
+# Limit raw reads as well as the final serialized request.
 MAX_ATTACHMENT_BYTES = 7 * 1024 * 1024
+MAX_EMAIL_MESSAGE_BYTES = 10_000_000
 # Matches MAX_FILES in IssueModal.svelte and SuggestionModal.svelte.
 MAX_FILES = 3
 # Per text field; keeps the message well under the 10 MB limit and stops abuse.
@@ -202,10 +203,11 @@ def omitted_section(omitted: List[str]) -> List[tuple]:
 
 async def send_email(
     subject: str,
-    plain_text: str,
-    html_body: str,
+    title: str,
+    sections: List[tuple],
     reply_to: str,
     attachments: List[dict],
+    omitted: List[str],
 ) -> str:
     """Send an email to the support inboxes and return the Azure message id."""
     if not (
@@ -219,22 +221,41 @@ async def send_email(
             detail="Email service is not configured.",
         )
 
-    message = {
-        "senderAddress": EMAIL_SENDER_ADDRESS,
-        "recipients": {
-            "to": [{"address": address} for address in EMAIL_SUPPORT_RECIPIENTS]
-        },
-        "replyTo": [{"address": reply_to}],
-        "content": {
-            "subject": subject,
-            "plainText": plain_text,
-            "html": html_body,
-        },
-        "attachments": [
-            *filter(None, [get_logo_attachment()]),
-            *attachments,
-        ],
-    }
+    attachments = attachments.copy()
+    omitted = omitted.copy()
+    while True:
+        plain_text, html_body = build_email_body(
+            title, subject, reply_to, [*sections, *omitted_section(omitted)]
+        )
+        message = {
+            "senderAddress": EMAIL_SENDER_ADDRESS,
+            "recipients": {
+                "to": [{"address": address} for address in EMAIL_SUPPORT_RECIPIENTS]
+            },
+            "replyTo": [{"address": reply_to}],
+            "content": {
+                "subject": subject,
+                "plainText": plain_text,
+                "html": html_body,
+            },
+            "attachments": [
+                *filter(None, [get_logo_attachment()]),
+                *attachments,
+            ],
+        }
+        # HttpRequest uses the same Azure Core JSON serialization as begin_send.
+        serialized = HttpRequest("POST", "https://localhost", json=message).body
+        if len(serialized.encode("utf-8")) <= MAX_EMAIL_MESSAGE_BYTES:
+            break
+        if not attachments:
+            log.warning("Email request exceeds the size limit without user attachments")
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="Email message exceeds the size limit.",
+            )
+        name = attachments.pop()["name"]
+        log.warning(f"Omitting attachment {name}: over the email size limit")
+        omitted.append(name)
 
     try:
         async with EmailClient.from_connection_string(
@@ -305,23 +326,17 @@ async def report_issue(
         submitter = user.email
         subject = f"CANCHAT Issue Report - {submitter}"
         attachments, omitted = await build_attachments(files)
-        plain_text, html_body = build_email_body(
-            "Issue Report",
-            subject,
-            submitter,
-            [
-                ("Description", description),
-                ("Steps to Reproduce", stepsToReproduce),
-                *omitted_section(omitted),
-            ],
-        )
 
         message_id = await send_email(
             subject=subject,
-            plain_text=plain_text,
-            html_body=html_body,
+            title="Issue Report",
+            sections=[
+                ("Description", description),
+                ("Steps to Reproduce", stepsToReproduce),
+            ],
             reply_to=submitter,
             attachments=attachments,
+            omitted=omitted,
         )
 
         log.info(f"Issue report sent: {message_id}")
@@ -354,22 +369,14 @@ async def submit_suggestion(
         submitter = user.email
         subject = f"CANCHAT Suggestion - {submitter}"
         attachments, omitted = await build_attachments(files)
-        plain_text, html_body = build_email_body(
-            "Suggestion",
-            subject,
-            submitter,
-            [
-                ("Suggestion", description),
-                *omitted_section(omitted),
-            ],
-        )
 
         message_id = await send_email(
             subject=subject,
-            plain_text=plain_text,
-            html_body=html_body,
+            title="Suggestion",
+            sections=[("Suggestion", description)],
             reply_to=submitter,
             attachments=attachments,
+            omitted=omitted,
         )
 
         log.info(f"Suggestion sent: {message_id}")
