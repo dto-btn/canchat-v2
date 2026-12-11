@@ -958,7 +958,7 @@
 	"One chat was automatically cleaned up": "Un chat a été automatiquement nettoyé",
 	"Only alphanumeric characters and hyphens are allowed in the command string.": "Seuls les caractères alphanumériques et les tirets sont autorisés dans la chaîne de commande.",
 	"Only collections can be edited, create a new knowledge base to edit/add documents.": "Seules les collections peuvent être modifiées, créez une nouvelle base de connaissances pour modifier/ajouter des documents.",
-	"Only image files are allowed.": "Seuls les fichiers image sont autorisés.",
+	"Only PNG, JPEG, GIF, and WebP images are allowed.": "Seules les images PNG, JPEG, GIF et WebP sont autorisées.",
 	"Only select users and groups with permission can access": "Seuls les utilisateurs et groupes sélectionnés avec permission peuvent accéder",
 	"Oops! Looks like the URL is invalid. Please double-check and try again.": "Oups ! Il semble que l'URL soit invalide. Veuillez vérifier à nouveau et réessayer.",
 	"Oops! There are files still uploading. Please wait for the upload to complete.": "Oups ! Certains fichiers sont encore en cours de téléversement. Veuillez attendre la fin du téléversement.",

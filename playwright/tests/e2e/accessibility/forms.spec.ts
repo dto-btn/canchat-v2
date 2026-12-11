@@ -95,6 +95,7 @@ for (const locale of ['en-GB', 'fr-CA']) {
 			await page.goto(`${baseURL}/__accessibility-forms?form=${form}&locale=${locale}`);
 			const input = page.locator(`#${form}-files`);
 			await expect(input).toBeAttached({ timeout: 30_000 });
+			await expect(input).toHaveAttribute('accept', 'image/png,image/jpeg,image/gif,image/webp');
 			await expect(input).toHaveAccessibleName(
 				locale === 'fr-CA' ? 'Choisir les fichiers à téléverser' : 'Choose files to upload'
 			);
@@ -113,20 +114,36 @@ for (const locale of ['en-GB', 'fr-CA']) {
 					);
 				}
 			}
-			await input.setInputFiles({
-				name: 'invalid.txt',
-				mimeType: 'text/plain',
-				buffer: Buffer.from('not an image')
-			});
 			const error = page.locator(`#${form}-files-error`);
 			const typeError =
 				locale === 'fr-CA'
-					? 'Seuls les fichiers image sont autorisés.'
-					: 'Only image files are allowed.';
-			await expect(error).toHaveAttribute('role', 'alert');
+					? 'Seules les images PNG, JPEG, GIF et WebP sont autorisées.'
+					: 'Only PNG, JPEG, GIF, and WebP images are allowed.';
+			for (const mimeType of [
+				'text/plain',
+				'image/svg+xml',
+				'image/heic',
+				'image/bmp',
+				'image/avif',
+				'image/tiff',
+				''
+			]) {
+				await input.setInputFiles({
+					name: 'invalid',
+					mimeType,
+					buffer: Buffer.from('invalid')
+				});
+				await expect(error).toHaveAttribute('role', 'alert');
+				await expect(error).toHaveText(typeError);
+				await expect(input).toHaveAttribute('aria-invalid', 'true');
+				await expect(input).toHaveAccessibleDescription(typeError);
+			}
+			await input.setInputFiles([
+				{ name: 'valid.png', mimeType: 'image/png', buffer: Buffer.from('image') },
+				{ name: 'invalid.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('invalid') }
+			]);
 			await expect(error).toHaveText(typeError);
-			await expect(input).toHaveAttribute('aria-invalid', 'true');
-			await expect(input).toHaveAccessibleDescription(typeError);
+			await expect(input).toHaveJSProperty('value', '');
 			await input.setInputFiles(
 				Array.from({ length: 4 }, (_, index) => ({
 					name: `${index}.png`,
@@ -139,14 +156,17 @@ for (const locale of ['en-GB', 'fr-CA']) {
 					? 'Vous pouvez téléverser un maximum de 3 fichiers.'
 					: 'You can only upload up to 3 files'
 			);
-			await input.setInputFiles({
-				name: 'valid.png',
-				mimeType: 'image/png',
-				buffer: Buffer.from('image')
-			});
-			await expect(error).toHaveCount(0);
-			await expect(input).not.toHaveAttribute('aria-invalid');
-			await expect(input).not.toHaveAttribute('aria-describedby');
+			for (const mimeType of ['image/png', 'image/jpeg', 'image/gif', 'image/webp']) {
+				await input.setInputFiles({
+					name: 'valid',
+					mimeType,
+					buffer: Buffer.from('image')
+				});
+				await expect(error).toHaveCount(0);
+				await expect(input).not.toHaveAttribute('aria-invalid');
+				await expect(input).not.toHaveAttribute('aria-describedby');
+				await expect(input).toHaveJSProperty('value', 'C:\\fakepath\\valid');
+			}
 		});
 	}
 }

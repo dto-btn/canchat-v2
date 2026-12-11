@@ -6,6 +6,7 @@
 	import { createIssue } from '$lib/apis/issues';
 	import { toast } from 'svelte-sonner';
 	import { getRequestToken } from '$lib/services/auth';
+	import { SUPPORT_IMAGE_TYPES } from '$lib/utils/support-attachments';
 
 	export let show = false;
 
@@ -44,13 +45,12 @@
 			return;
 		}
 
-		// Validate file types
 		if (input.files) {
 			const invalidFiles = Array.from(input.files).filter(
-				(file) => !file.type.startsWith('image/')
+				(file) => !SUPPORT_IMAGE_TYPES.includes(file.type)
 			);
 			if (invalidFiles.length > 0) {
-				fileError = $i18n.t('Only image files are allowed.');
+				fileError = $i18n.t('Only PNG, JPEG, GIF, and WebP images are allowed.');
 				input.value = '';
 				files = null;
 				return;
@@ -187,7 +187,7 @@
 							aria-describedby={fileError ? 'issue-files-error' : undefined}
 							on:change={handleFileChange}
 							multiple
-							accept="image/*"
+							accept={SUPPORT_IMAGE_TYPES.join(',')}
 							aria-label={$i18n.t('Choose files to upload')}
 							class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
 						/>
