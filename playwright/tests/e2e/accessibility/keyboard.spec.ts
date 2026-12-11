@@ -127,9 +127,12 @@ test('sidebar chat selection is keyboard reachable and chat link has current-pag
 
 test('reaction toolbar remains visible while its picker is open', async ({ page }) => {
 	await page.goto(`${baseURL}/__keyboard?reaction`);
+	await page.mouse.move(1200, 700);
 	const toolbar = page.locator('#reaction-toolbar');
+	const container = page.locator('#reaction-container');
+	await expect.poll(() => container.evaluate((el) => el.matches(':hover'))).toBe(false);
 	await expect(toolbar).toBeHidden();
-	await page.locator('#reaction-container').hover();
+	await container.hover();
 	const trigger = page.getByRole('button', { name: 'Add Reaction' });
 	await expect(toolbar).toBeVisible();
 	await trigger.click();
