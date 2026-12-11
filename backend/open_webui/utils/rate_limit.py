@@ -4,6 +4,7 @@ Counts are kept in memory, so each process (pod) has its own budget and a
 restart resets it. That is enough to stop a user submitting in a loop.
 """
 
+import math
 import time
 from typing import Dict, Optional, Tuple
 
@@ -33,7 +34,7 @@ class RateLimiter:
         self._windows[key] = (window_start, count)
         if count <= self.limit:
             return None
-        return max(1, int(self.window_seconds - (now - window_start)))
+        return max(1, math.ceil(self.window_seconds - (now - window_start)))
 
     def _drop_expired(self, now: float) -> None:
         """Forget windows that have ended, so memory doesn't grow forever."""

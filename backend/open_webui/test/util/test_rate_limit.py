@@ -27,6 +27,20 @@ class TestRateLimiter:
         clock[0] += 15
         assert limiter.hit("user-1") == 45
 
+    @pytest.mark.parametrize(
+        "elapsed, expected", [(0.25, 3600), (3598.75, 2), (3599.75, 1)]
+    )
+    def test_retry_after_reaches_window_end(self, clock, elapsed, expected):
+        limiter = RateLimiter("test", limit=1, window_seconds=3600)
+        assert limiter.hit("user-1") is None
+
+        clock[0] += elapsed
+        retry_after = limiter.hit("user-1")
+
+        assert retry_after == expected
+        clock[0] += retry_after
+        assert limiter.hit("user-1") is None
+
     def test_resets_after_the_window(self, clock):
         limiter = RateLimiter("test", limit=1, window_seconds=60)
         limiter.hit("user-1")
