@@ -345,7 +345,7 @@ async def submit_form(
 ############################
 
 
-@router.post("/issue", tags=["email"])
+@router.post("/issue")
 async def report_issue(
     description: str = Form(..., max_length=MAX_TEXT_LENGTH),
     stepsToReproduce: str = Form(..., max_length=MAX_TEXT_LENGTH),
@@ -368,7 +368,7 @@ async def report_issue(
 ############################
 
 
-@router.post("/suggestion", tags=["email"])
+@router.post("/suggestion")
 async def submit_suggestion(
     description: str = Form(..., max_length=MAX_TEXT_LENGTH),
     files: List[UploadFile] = File(None),

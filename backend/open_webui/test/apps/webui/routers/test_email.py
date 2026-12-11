@@ -108,7 +108,7 @@ def fake_email_client(monkeypatch):
 
 def make_client(role="user", email=SUBMITTER, user_id="user-1"):
     app = FastAPI()
-    app.include_router(email_router.router, prefix="/api/v1/email")
+    app.include_router(email_router.router, prefix="/api/v1/email", tags=["email"])
     app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
         id=user_id, role=role, email=email
     )
@@ -159,6 +159,10 @@ def user_attachments(message):
 
 @pytest.mark.parametrize("path, form, subject, title", ENDPOINTS)
 class TestSharedBehaviour:
+    def test_openapi_has_one_email_tag(self, client, path, form, subject, title):
+        operation = client.get("/openapi.json").json()["paths"][path]["post"]
+        assert operation["tags"] == ["email"]
+
     def test_sends_to_support_inbox(
         self, client, fake_email_client, path, form, subject, title
     ):
