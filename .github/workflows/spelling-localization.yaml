@@ -111,7 +111,7 @@ jobs:
         run: |
           set +e
 
-          npx --prefix "${RUNNER_TEMP}/cspell" cspell \
+          "${RUNNER_TEMP}/cspell/node_modules/.bin/cspell" \
             --config cspell.json \
             --no-progress \
             --show-suggestions \

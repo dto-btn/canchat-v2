@@ -186,7 +186,8 @@ npx playwright test --project=a11y-components --reporter=list
 
 The component project covers message headings and page titles in both languages without a backend.
 The frontend CI workflow runs both suites. Browser coverage includes rendered navigation
-structure, image alternatives, shared text/placeholder contrast, keyboard focus indicators,
+structure, image alternatives, accessible button names, permitted ARIA attributes,
+non-nested shared controls in English and French, shared text/placeholder contrast, keyboard focus indicators,
 border styling, upload error associations in both locales, and required rating feedback.
 Message reflow tests cover English and French at 320 and 1280 CSS pixels, including
 action visibility and regeneration, message editing, and stacked multi-model replies
