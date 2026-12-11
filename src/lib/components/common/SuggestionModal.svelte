@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import Modal from './Modal.svelte';
 	import { createSuggestion } from '$lib/apis/suggestions';
+	import { getSupportEmailErrorMessage, SupportEmailError } from '$lib/apis/email/errors';
 	import { toast } from 'svelte-sonner';
 	import { getRequestToken } from '$lib/services/auth';
 	import { SUPPORT_IMAGE_TYPES } from '$lib/utils/support-attachments';
@@ -89,7 +90,11 @@
 			closeModal();
 		} catch (err) {
 			console.error(err);
-			toast.error($i18n.t('Failed to submit suggestion. Please try again later.'));
+			const message =
+				getSupportEmailErrorMessage(err, $i18n) ??
+				$i18n.t('Failed to submit suggestion. Please try again later.');
+			if (err instanceof SupportEmailError && err.status === 400) fileError = message;
+			toast.error(message);
 		} finally {
 			loading = false;
 		}

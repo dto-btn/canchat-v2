@@ -1,4 +1,5 @@
 import { WEBUI_API_BASE_URL } from '$lib/constants';
+import { SupportEmailError } from '$lib/apis/email/errors';
 
 type SuggestionItem = {
 	description: string;
@@ -16,22 +17,16 @@ export const createSuggestion = async (token: string, suggestion: SuggestionItem
 		});
 	}
 
-	return await fetch(`${WEBUI_API_BASE_URL}/email/suggestion`, {
+	const res = await fetch(`${WEBUI_API_BASE_URL}/email/suggestion`, {
 		method: 'POST',
 		headers: {
 			Accept: 'application/json',
 			authorization: `Bearer ${token}`
 		},
 		body: formData
-	})
-		.then(async (res) => {
-			if (!res.ok) {
-				const error = await res.json();
-				throw new Error(error.detail || 'Failed to create suggestion');
-			}
-			return res.json();
-		})
-		.catch((err) => {
-			throw new Error(err.message || 'An unexpected error occurred');
-		});
+	});
+	if (!res.ok) {
+		throw new SupportEmailError(res.status);
+	}
+	return res.json();
 };
