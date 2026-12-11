@@ -336,6 +336,20 @@ wheels = [
 ]
 
 [[package]]
+name = "azure-communication-email"
+version = "1.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "azure-core" },
+    { name = "isodate" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/97/de/f71191ead5e778a7d8939744977a049f796f6fb6549847c667fad373605e/azure_communication_email-1.1.0.tar.gz", hash = "sha256:6a4af8281024327c3ab18a4996919069a99a69aad3a19c40f7852a6682493327", size = 55546, upload-time = "2025-10-17T20:30:23.349Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/97/fe/9bd1028853c4b351c756ba4acc39ef5b5914a3452ebe2df0b8ddd6051114/azure_communication_email-1.1.0-py3-none-any.whl", hash = "sha256:9212153f21cf7e68734c32ebfe8702b43398bd01df2dddb0ca52cd5a8bbd5024", size = 64170, upload-time = "2025-10-17T20:30:24.829Z" },
+]
+
+[[package]]
 name = "azure-core"
 version = "1.38.0"
 source = { registry = "https://pypi.org/simple" }
@@ -4145,6 +4159,7 @@ dependencies = [
     { name = "argon2-cffi" },
     { name = "async-timeout" },
     { name = "authlib" },
+    { name = "azure-communication-email" },
     { name = "azure-core" },
     { name = "azure-storage-blob" },
     { name = "bcrypt" },
@@ -4273,6 +4288,7 @@ requires-dist = [
     { name = "argon2-cffi", specifier = "==23.1.0" },
     { name = "async-timeout", specifier = "==5.0.1" },
     { name = "authlib", specifier = "==1.9.1" },
+    { name = "azure-communication-email", specifier = "==1.1.0" },
     { name = "azure-core", specifier = "==1.38.0" },
     { name = "azure-storage-blob", specifier = "==12.25.1" },
     { name = "bcrypt", specifier = "==4.2.0" },
