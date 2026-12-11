@@ -700,7 +700,7 @@ class TestSharedBehaviour:
         assert response.json()["detail"] == "Failed to send email."
 
     def test_client_error_returns_generic_500(
-        self, client, fake_email_client, path, form, subject, title
+        self, client, fake_email_client, caplog, path, form, subject, title
     ):
         fake_email_client.error = RuntimeError("secret connection details")
         response = client.post(path, data=form)
@@ -709,6 +709,12 @@ class TestSharedBehaviour:
         detail = response.json()["detail"]
         assert detail == "An unexpected error occurred while processing your request."
         assert "secret" not in detail
+        [record] = [
+            record
+            for record in caplog.records
+            if record.getMessage() == f"Unexpected error while sending {title.lower()}"
+        ]
+        assert record.exc_info is not None
 
 
 # ── endpoint-specific fields ──────────────────────────────────────────────────

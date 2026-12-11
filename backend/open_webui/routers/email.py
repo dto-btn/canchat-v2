@@ -305,6 +305,41 @@ async def rate_limited_user(user=Depends(get_verified_user)):
     return user
 
 
+async def submit_form(
+    title: str, user, sections: List[tuple], files: Optional[List[UploadFile]]
+):
+    kind = title.lower()
+    log.info("Processing %s submission", kind)
+
+    try:
+        # Always use the signed-in user's address for replies.
+        submitter = user.email
+        attachments, omitted = await build_attachments(files)
+        message_id, omitted = await send_email(
+            subject=f"CANCHAT {title} - {submitter}",
+            title=title,
+            sections=sections,
+            reply_to=submitter,
+            attachments=attachments,
+            omitted=omitted,
+        )
+
+        log.info("%s sent: %s", title, message_id)
+        return {
+            "success": True,
+            "messageId": message_id,
+            "omittedAttachments": omitted,
+        }
+    except HTTPException:
+        raise
+    except Exception:
+        log.exception("Unexpected error while sending %s", kind)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An unexpected error occurred while processing your request.",
+        )
+
+
 ############################
 # Report Issue
 ############################
@@ -317,42 +352,15 @@ async def report_issue(
     files: List[UploadFile] = File(None),
     user=Depends(rate_limited_user),
 ):
-    log.info("Processing issue report submission")
-
-    try:
-        # The submitter is the signed-in user, never a client-supplied address,
-        # so replies can't be redirected and senders can't be impersonated.
-        submitter = user.email
-        subject = f"CANCHAT Issue Report - {submitter}"
-        attachments, omitted = await build_attachments(files)
-
-        message_id, omitted = await send_email(
-            subject=subject,
-            title="Issue Report",
-            sections=[
-                ("Description", description),
-                ("Steps to Reproduce", stepsToReproduce),
-            ],
-            reply_to=submitter,
-            attachments=attachments,
-            omitted=omitted,
-        )
-
-        log.info(f"Issue report sent: {message_id}")
-        return {
-            "success": True,
-            "messageId": message_id,
-            "omittedAttachments": omitted,
-        }
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        log.exception(f"Unexpected error while sending issue report: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="An unexpected error occurred while processing your request.",
-        )
+    return await submit_form(
+        title="Issue Report",
+        user=user,
+        sections=[
+            ("Description", description),
+            ("Steps to Reproduce", stepsToReproduce),
+        ],
+        files=files,
+    )
 
 
 ############################
@@ -366,34 +374,9 @@ async def submit_suggestion(
     files: List[UploadFile] = File(None),
     user=Depends(rate_limited_user),
 ):
-    log.info("Processing suggestion submission")
-
-    try:
-        submitter = user.email
-        subject = f"CANCHAT Suggestion - {submitter}"
-        attachments, omitted = await build_attachments(files)
-
-        message_id, omitted = await send_email(
-            subject=subject,
-            title="Suggestion",
-            sections=[("Suggestion", description)],
-            reply_to=submitter,
-            attachments=attachments,
-            omitted=omitted,
-        )
-
-        log.info(f"Suggestion sent: {message_id}")
-        return {
-            "success": True,
-            "messageId": message_id,
-            "omittedAttachments": omitted,
-        }
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        log.exception(f"Unexpected error while sending suggestion: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="An unexpected error occurred while processing your request.",
-        )
+    return await submit_form(
+        title="Suggestion",
+        user=user,
+        sections=[("Suggestion", description)],
+        files=files,
+    )
