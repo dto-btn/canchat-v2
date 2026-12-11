@@ -19,6 +19,7 @@ from azure.core.credentials import AzureKeyCredential
 from azure.core.exceptions import HttpResponseError
 from azure.core.pipeline.transport import AsyncHttpTransport
 from azure.core.rest import HttpRequest
+from bs4 import BeautifulSoup
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -205,6 +206,35 @@ class TestSharedBehaviour:
         assert form["description"] in content["html"]
         assert form["description"] in content["plainText"]
         assert SUBMITTER in content["plainText"]
+
+    def test_html_document_has_accessible_structure(
+        self, client, fake_email_client, path, form, subject, title
+    ):
+        response = client.post(path, data={**form, "description": "Écran figé"})
+
+        assert response.status_code == 200
+        html = fake_email_client.sent_messages[0]["content"]["html"]
+        document = BeautifulSoup(html, "html.parser")
+        assert document.html["lang"] == "en"
+        assert document.head.find("meta", charset="utf-8")
+        assert document.head.find("meta", attrs={"name": "viewport"})["content"] == (
+            "width=device-width, initial-scale=1"
+        )
+        assert document.head.title.get_text() == subject
+        assert document.body.h1.get_text(strip=True) == title
+        assert "Écran figé" in document.body.get_text()
+
+    def test_subject_is_escaped_in_document_title(
+        self, fake_email_client, path, form, subject, title
+    ):
+        submitter = 'jane</title><script>alert("x")</script>@example.gc.ca'
+        response = make_client(email=submitter).post(path, data=form)
+
+        assert response.status_code == 200
+        message = fake_email_client.sent_messages[0]
+        document = BeautifulSoup(message["content"]["html"], "html.parser")
+        assert document.head.title.get_text() == message["content"]["subject"]
+        assert document.find("script") is None
 
     def test_submitter_is_a_mailto_link_with_reply_subject(
         self, client, fake_email_client, path, form, subject, title

@@ -1,5 +1,10 @@
 <!doctype html>
-<html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{{ subject }}</title>
+	</head>
 	<!-- Styles are inline because most email clients strip <style> blocks. -->
 	<body style="margin: 0; padding: 0; background-color: #ffffff">
 		<table
@@ -56,8 +61,10 @@
 							</td>
 						</tr>
 						<tr>
-							<td style="padding: 24px 0 8px; font-size: 18px; font-weight: 600; color: #1f2937">
-								{{ title }}
+							<td style="padding: 24px 0 8px">
+								<h1 style="margin: 0; font-size: 18px; font-weight: 600; color: #1f2937">
+									{{ title }}
+								</h1>
 							</td>
 						</tr>
 						<tr>
