@@ -35,12 +35,16 @@ test.beforeAll(async () => {
 				resolveId(id) {
 					if (id === '$app/environment') return '\0keyboard-environment';
 					if (id === '$app/navigation') return '\0keyboard-navigation';
+					if (id === '$app/stores') return '\0keyboard-stores';
 				},
 				load(id) {
 					if (id === '\0keyboard-environment')
 						return 'export const browser = true; export const dev = false;';
 					if (id === '\0keyboard-navigation')
 						return 'export const goto = async () => {}; export const afterNavigate = () => {}; export const beforeNavigate = () => {};';
+					if (id === '\0keyboard-stores')
+						return `import { readable } from 'svelte/store';
+							export const page = readable({ url: new URL(window.location.href) });`;
 				},
 				configureServer(server) {
 					server.middlewares.use('/__keyboard', async (_request, response, next) => {
