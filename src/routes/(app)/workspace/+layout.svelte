@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getI18n } from '$lib/utils/context';
+	import { getSectionHeading } from '$lib/utils/routeHeading';
 
 	import { onMount } from 'svelte';
 	import { WEBUI_NAME, showSidebar, user } from '$lib/stores';
@@ -12,8 +13,22 @@
 	import MenuLines from '$lib/components/icons/MenuLines.svelte';
 
 	const i18n = getI18n();
-
 	let loaded = false;
+	$: currentPath = internalRoute($page.url.pathname) ?? $page.url.pathname;
+	$: layoutTitle = $i18n.t('Workspace');
+	$: heading = getSectionHeading(
+		currentPath,
+		$i18n.t.bind($i18n),
+		{
+			models: () => $i18n.t('Models'),
+			knowledge: () => $i18n.t('Knowledge'),
+			prompts: () => $i18n.t('Prompts'),
+			tools: () => $i18n.t('Tools'),
+			metrics: () => $i18n.t('Metrics'),
+			functions: () => $i18n.t('Functions')
+		},
+		layoutTitle
+	);
 
 	const waitForAuthBootstrap = async () => {
 		if ($authBootstrapReady) {
@@ -32,7 +47,6 @@
 		});
 	};
 
-	$: currentPath = internalRoute($page.url.pathname) ?? $page.url.pathname;
 	$: isAdmin = $user?.role === 'admin';
 	$: workspace = $user?.permissions?.workspace;
 	$: sections = [
@@ -72,7 +86,7 @@
 
 <svelte:head>
 	<title>
-		{$i18n.t('Workspace')} | {$WEBUI_NAME}
+		{heading === layoutTitle ? heading : `${heading} - ${layoutTitle}`} | {$WEBUI_NAME}
 	</title>
 </svelte:head>
 
@@ -82,7 +96,7 @@
 			? 'md:max-w-[calc(100%-260px)]'
 			: ''} max-w-full"
 	>
-		<nav class="px-2.5 pt-1 backdrop-blur-xl drag-region">
+		<nav aria-label={$i18n.t('Workspace')} class="px-2.5 pt-1 backdrop-blur-xl drag-region">
 			<div class="flex items-center gap-1 justify-between">
 				<!-- Left Section: Sidebar Toggle and Links -->
 				<div class="flex items-center gap-1">
@@ -123,8 +137,9 @@
 			</div>
 		</nav>
 
-		<div class="pb-1 px-[18px] flex-1 max-h-full overflow-y-auto" id="workspace-container">
+		<main class="pb-1 px-[18px] flex-1 max-h-full overflow-y-auto" id="workspace-container">
+			<h1 class="sr-only">{heading}</h1>
 			<slot />
-		</div>
+		</main>
 	</div>
 {/if}

@@ -6,6 +6,8 @@ process.env.BASE_PATH = process.cwd();
 // Long test timeout
 process.env.LONG_TIMEOUT = '180000';
 
+const componentHeadingsSpec = /accessibility\/headings\.spec\.ts/;
+
 export default defineConfig({
 	/* Global test timeout */
 	timeout: 60000,
@@ -53,6 +55,13 @@ export default defineConfig({
 	}, */
 	/* Configure projects for major browsers */
 	projects: [
+		{
+			name: 'a11y-components',
+			testDir: './playwright/tests/e2e',
+			testMatch: componentHeadingsSpec,
+			fullyParallel: false,
+			use: { ...devices['Desktop Chrome'] }
+		},
 		// --- Global Setup (Runs Once) ---
 		{
 			name: 'setup',
@@ -69,6 +78,7 @@ export default defineConfig({
 				permissions: ['clipboard-read', 'clipboard-write']
 			},
 			testDir: './playwright/tests/e2e',
+			testIgnore: componentHeadingsSpec,
 			dependencies: ['setup']
 		},
 
@@ -80,6 +90,7 @@ export default defineConfig({
 				permissions: ['clipboard-read', 'clipboard-write']
 			},
 			testDir: './playwright/tests/e2e',
+			testIgnore: componentHeadingsSpec,
 			dependencies: ['setup']
 		},
 
@@ -98,6 +109,7 @@ export default defineConfig({
 				}
 			},
 			testDir: './playwright/tests/e2e',
+			testIgnore: componentHeadingsSpec,
 			dependencies: ['setup']
 		},
 
@@ -114,6 +126,7 @@ export default defineConfig({
 				}
 			},
 			testDir: './playwright/tests/e2e',
+			testIgnore: componentHeadingsSpec,
 			dependencies: ['setup']
 		}
 	]

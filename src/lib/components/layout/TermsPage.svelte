@@ -9,11 +9,13 @@
 	import { toast } from 'svelte-sonner';
 	import { onMount } from 'svelte';
 	import { getRequestToken } from '$lib/services/auth';
+	import { WEBUI_NAME } from '$lib/stores';
 
 	import Terms from '$lib/components/layout/Terms.svelte';
 	export let markdown: string;
 	export let alternate: { href: string; lang: 'en-GB' | 'fr-CA'; name: string };
 	export let copy: {
+		documentTitle: string;
 		title: string;
 		returnToChat: string;
 		checking: string;
@@ -98,7 +100,11 @@
 	onMount(loadTermsStatus);
 </script>
 
-<div class="w-full h-screen max-h-[100dvh] overflow-y-auto bg-white dark:bg-gray-950">
+<svelte:head>
+	<title>{copy.documentTitle} | {$WEBUI_NAME}</title>
+</svelte:head>
+
+<main class="w-full h-screen max-h-[100dvh] overflow-y-auto bg-white dark:bg-gray-950">
 	<div class="max-w-5xl mx-auto px-4 py-6 text-black dark:text-white">
 		<div class="flex flex-col md:flex-row items-start md:items-center justify-between">
 			<h1 class="text-3xl font-bold mb-2 md:mb-0 md:mr-4 dark:text-white">
@@ -206,4 +212,4 @@
 			{/if}
 		</div>
 	</div>
-</div>
+</main>

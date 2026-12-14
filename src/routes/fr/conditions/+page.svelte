@@ -8,6 +8,7 @@
 	{markdown}
 	alternate={{ href: OLA_ENGLISH_TERMS_PATH, lang: 'en-GB', name: 'English' }}
 	copy={{
+		documentTitle: "Conditions d'utilisation",
 		title: "CANChat – Conditions d'utilisation",
 		returnToChat: 'Retour à CANChat',
 		checking: 'Vérification des conditions...',

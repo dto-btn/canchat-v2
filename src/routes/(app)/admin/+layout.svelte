@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getI18n } from '$lib/utils/context';
+	import { getSectionHeading } from '$lib/utils/routeHeading';
 
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -12,9 +13,20 @@
 	import { internalRoute, localizedRoute, sectionCurrent } from '$lib/utils/localizedRoutes';
 
 	const i18n = getI18n();
-
 	let loaded = false;
 	$: currentPath = internalRoute($page.url.pathname) ?? $page.url.pathname;
+	$: layoutTitle = $i18n.t('Admin Panel');
+	$: heading = getSectionHeading(
+		currentPath,
+		$i18n.t.bind($i18n),
+		{
+			users: () => $i18n.t('Users & Access'),
+			evaluations: () => $i18n.t('Evaluations'),
+			functions: () => $i18n.t('Functions'),
+			settings: () => $i18n.t('Settings')
+		},
+		layoutTitle
+	);
 	$: sections = [
 		{ path: '/admin/users', label: $i18n.t('Users & Access') },
 		{ path: '/admin/evaluations', label: $i18n.t('Evaluations') },
@@ -51,7 +63,7 @@
 
 <svelte:head>
 	<title>
-		{$i18n.t('Admin Panel')} | {$WEBUI_NAME}
+		{heading === layoutTitle ? heading : `${heading} - ${layoutTitle}`} | {$WEBUI_NAME}
 	</title>
 </svelte:head>
 
@@ -61,7 +73,7 @@
 			? 'md:max-w-[calc(100%-260px)]'
 			: ''} max-w-full"
 	>
-		<nav class="px-2.5 pt-1 pb-2 backdrop-blur-xl drag-region">
+		<nav aria-label={$i18n.t('Admin Panel')} class="px-2.5 pt-1 pb-2 backdrop-blur-xl drag-region">
 			<div class=" flex items-center gap-1">
 				<div class="{$showSidebar ? 'md:hidden' : ''} flex flex-none items-center self-end">
 					<button
@@ -99,8 +111,9 @@
 			</div>
 		</nav>
 
-		<div class=" pb-1 px-[16px] flex-1 max-h-full overflow-y-auto">
+		<main class=" pb-1 px-[16px] flex-1 max-h-full overflow-y-auto">
+			<h1 class="sr-only">{heading}</h1>
 			<slot />
-		</div>
+		</main>
 	</div>
 {/if}

@@ -7,7 +7,11 @@
 
 	import { ariaMessage, models, settings } from '$lib/stores';
 	import { user as _user } from '$lib/stores';
-	import { copyToClipboard as _copyToClipboard, formatDate } from '$lib/utils';
+	import {
+		copyToClipboard as _copyToClipboard,
+		formatDate,
+		getMessageHeadingPreview
+	} from '$lib/utils';
 
 	import Name from './Name.svelte';
 	import ProfileImage from './ProfileImage.svelte';
@@ -47,6 +51,12 @@
 			message = JSON.parse(JSON.stringify(history.messages[messageId]));
 		}
 	}
+	$: authorLabel = message.user
+		? $i18n.t('You')
+		: $settings.showUsername || $_user?.name !== user?.name
+			? (user?.name ?? $i18n.t('You'))
+			: $i18n.t('You');
+	$: authorName = message.user ? `${authorLabel} ${message.user}` : authorLabel;
 
 	const copyToClipboard = async (text: any) => {
 		const res = await _copyToClipboard(text);
@@ -92,6 +102,10 @@
 </script>
 
 <div class=" flex w-full user-message" id="message-{message.id}">
+	<h2 class="sr-only">
+		{authorName}:
+		{typeof message.content === 'string' ? getMessageHeadingPreview(message.content) : ''}
+	</h2>
 	{#if !($settings?.chatBubble ?? true)}
 		<div class="flex-shrink-0 mr-3">
 			<ProfileImage
@@ -107,13 +121,9 @@
 		{#if !($settings?.chatBubble ?? true)}
 			<div>
 				<Name>
+					{authorLabel}
 					{#if message.user}
-						{$i18n.t('You')}
-						<span class=" text-gray-500 text-sm font-medium">{message?.user ?? ''}</span>
-					{:else if $settings.showUsername || $_user.name !== user.name}
-						{user.name}
-					{:else}
-						{$i18n.t('You')}
+						<span class=" text-gray-500 text-sm font-medium">{message.user}</span>
 					{/if}
 
 					{#if message.timestamp}
@@ -227,7 +237,7 @@
 								: ' w-full'}"
 						>
 							{#if message.content}
-								<Markdown id={message.id} content={message.content} />
+								<Markdown id={message.id} content={message.content} inChatMessage />
 							{/if}
 						</div>
 					</div>
