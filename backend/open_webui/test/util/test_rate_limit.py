@@ -1,5 +1,8 @@
 """Unit tests for open_webui.utils.rate_limit.RateLimiter."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
 
 from open_webui.utils import rate_limit
@@ -63,6 +66,41 @@ class TestRateLimiter:
         limiter.hit("user-1")
 
         assert limiter.hit("user-2") is None
+
+    def test_release_restores_capacity_after_rejected_hits(self, clock):
+        limiter = RateLimiter("test", limit=1, window_seconds=60)
+        retry_after, reservation = limiter.reserve("user-1")
+        assert retry_after is None
+        assert reservation is not None
+
+        assert limiter.hit("user-1") == 60
+        assert limiter.hit("user-1") == 60
+        limiter.release("user-1", reservation)
+        assert limiter.hit("user-1") is None
+
+    def test_release_does_not_change_a_new_window(self, clock):
+        limiter = RateLimiter("test", limit=1, window_seconds=60)
+        _, reservation = limiter.reserve("user-1")
+        assert reservation is not None
+
+        clock[0] += 60
+        assert limiter.hit("user-1") is None
+        limiter.release("user-1", reservation)
+        assert limiter.hit("user-1") == 60
+
+    def test_concurrent_reservations_cannot_exceed_limit(self, clock):
+        limiter = RateLimiter("test", limit=5, window_seconds=60)
+        barrier = Barrier(10)
+
+        def reserve():
+            barrier.wait()
+            return limiter.reserve("user-1")
+
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            results = list(pool.map(lambda _: reserve(), range(10)))
+
+        assert sum(retry_after is None for retry_after, _ in results) == 5
+        assert sum(retry_after == 60 for retry_after, _ in results) == 5
 
     def test_forgets_expired_windows(self, clock):
         limiter = RateLimiter("test", limit=1, window_seconds=60)

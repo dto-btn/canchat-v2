@@ -294,7 +294,8 @@ async def send_email(
 
 async def rate_limited_user(user=Depends(get_verified_user)):
     """The signed-in user, once they are within their email budget."""
-    retry_after = email_rate_limiter.hit(user.id)
+    limiter = email_rate_limiter
+    retry_after, reservation = limiter.reserve(user.id)
     if retry_after is not None:
         log.warning(f"Email rate limit reached for user {user.id}")
         raise HTTPException(
@@ -302,7 +303,12 @@ async def rate_limited_user(user=Depends(get_verified_user)):
             detail="You've sent too many reports. Please try again later.",
             headers={"Retry-After": str(retry_after)},
         )
-    return user
+    assert reservation is not None
+    try:
+        yield user
+    except BaseException:
+        limiter.release(user.id, reservation)
+        raise
 
 
 async def submit_form(

@@ -736,6 +736,75 @@ class TestSharedBehaviour:
 
 
 class TestRateLimit:
+    def test_cancelled_request_releases_reservation(
+        self, fake_email_client, monkeypatch
+    ):
+        monkeypatch.setattr(email_router.email_rate_limiter, "limit", 1)
+
+        async def cancel_request():
+            user = SimpleNamespace(id="user-1")
+            dependency = email_router.rate_limited_user(user)
+            assert await anext(dependency) is user
+            with pytest.raises(asyncio.CancelledError):
+                await dependency.athrow(asyncio.CancelledError())
+
+        asyncio.run(cancel_request())
+        assert email_router.email_rate_limiter.hit("user-1") is None
+
+    @pytest.mark.parametrize("path, form, subject, title", ENDPOINTS)
+    @pytest.mark.parametrize(
+        "failure, expected_status",
+        [
+            ("invalid_image", 400),
+            ("invalid_text", 422),
+            ("not_configured", 503),
+            ("send_failed", 502),
+            ("send_timeout", 504),
+            ("unexpected_error", 500),
+        ],
+    )
+    def test_failed_submissions_do_not_consume_budget(
+        self,
+        client,
+        fake_email_client,
+        monkeypatch,
+        path,
+        form,
+        subject,
+        title,
+        failure,
+        expected_status,
+    ):
+        for _ in range(3):
+            assert client.post(path, data=form).status_code == 200
+
+        data = form
+        files = None
+        with monkeypatch.context() as patch:
+            if failure == "invalid_image":
+                files = [("files", ("bad.txt", b"not an image", "text/plain"))]
+            elif failure == "invalid_text":
+                data = {**form, "description": "x" * (email_router.MAX_TEXT_LENGTH + 1)}
+            elif failure == "not_configured":
+                patch.setattr(email_router, "AZURE_EMAIL_CONNECTION_STRING", "")
+            elif failure == "send_failed":
+                patch.setattr(fake_email_client, "error", HttpResponseError("failed"))
+            elif failure == "send_timeout":
+                patch.setattr(email_router, "EMAIL_SEND_TIMEOUT_SECONDS", 0.001)
+                patch.setattr(fake_email_client, "send_delay", 0.01)
+            elif failure == "unexpected_error":
+                patch.setattr(fake_email_client, "error", RuntimeError("failed"))
+
+            for _ in range(3):
+                assert (
+                    client.post(path, data=data, files=files).status_code
+                    == expected_status
+                )
+
+        for _ in range(2):
+            assert client.post(path, data=form).status_code == 200
+        assert client.post(path, data=form).status_code == 429
+
     def test_sixth_submission_in_window_returns_429(self, client, fake_email_client):
         for _ in range(5):
             assert (
