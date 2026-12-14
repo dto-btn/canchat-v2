@@ -10,6 +10,8 @@ message instead of sending it. No database, network or Azure account is used.
 import asyncio
 import base64
 import json
+import os
+import uuid
 from types import SimpleNamespace
 from urllib.parse import quote
 
@@ -22,10 +24,12 @@ from azure.core.rest import HttpRequest
 from bs4 import BeautifulSoup
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.asyncio import Redis
 
 from open_webui.routers import email as email_router
-from open_webui.utils import rate_limit
 from open_webui.utils.auth import get_current_user
+from open_webui.utils.redis_rate_limit import RedisRateLimiter
 
 SUPPORT_INBOX = "support@example.gc.ca"
 SENDER = "DoNotReply@example.azurecomm.net"
@@ -79,6 +83,26 @@ class FakeEmailClient:
         return FakeEmailClient.result
 
 
+class FakeRateLimiter:
+    def __init__(self):
+        self.limit = 5
+        self.reservations = {}
+
+    async def reserve(self, key):
+        reservations = self.reservations.setdefault(key, set())
+        if len(reservations) >= self.limit:
+            return 3600, None
+        token = uuid.uuid4().hex
+        reservations.add(token)
+        return None, token
+
+    async def start_send(self, key, token):
+        return token in self.reservations.get(key, set())
+
+    async def release(self, key, token):
+        self.reservations.get(key, set()).discard(token)
+
+
 # ── fixtures ──────────────────────────────────────────────────────────────────
 
 
@@ -101,7 +125,7 @@ def fake_email_client(monkeypatch):
     monkeypatch.setattr(
         email_router,
         "email_rate_limiter",
-        rate_limit.RateLimiter("support-email-test", limit=5, window_seconds=3600),
+        FakeRateLimiter(),
     )
     return FakeEmailClient
 
@@ -736,6 +760,37 @@ class TestSharedBehaviour:
 
 
 class TestRateLimit:
+    def test_two_clients_share_redis_budget(self, fake_email_client, monkeypatch):
+        redis_url = os.environ.get("TEST_REDIS_URL")
+        if not redis_url:
+            pytest.skip("Set TEST_REDIS_URL to an isolated Redis instance")
+        limiter = RedisRateLimiter(redis_url, f"test-{uuid.uuid4().hex}", 2, 3600, 60)
+        monkeypatch.setattr(email_router, "email_rate_limiter", limiter)
+        first = make_client()
+        second = make_client()
+        try:
+            assert first.post("/api/v1/email/issue", data=ISSUE_FORM).status_code == 200
+            response = second.post(
+                "/api/v1/email/suggestion",
+                data=SUGGESTION_FORM,
+                files=[("files", ("bad.txt", b"not an image", "text/plain"))],
+            )
+            assert response.status_code == 400
+            assert (
+                second.post(
+                    "/api/v1/email/suggestion", data=SUGGESTION_FORM
+                ).status_code
+                == 200
+            )
+            assert first.post("/api/v1/email/issue", data=ISSUE_FORM).status_code == 429
+        finally:
+
+            async def cleanup():
+                async with Redis.from_url(redis_url) as redis:
+                    await redis.delete(limiter._key("user-1"))
+
+            asyncio.run(cleanup())
+
     def test_cancelled_request_releases_reservation(
         self, fake_email_client, monkeypatch
     ):
@@ -744,12 +799,25 @@ class TestRateLimit:
         async def cancel_request():
             user = SimpleNamespace(id="user-1")
             dependency = email_router.rate_limited_user(user)
-            assert await anext(dependency) is user
+            assert (await anext(dependency)).user is user
             with pytest.raises(asyncio.CancelledError):
                 await dependency.athrow(asyncio.CancelledError())
 
         asyncio.run(cancel_request())
-        assert email_router.email_rate_limiter.hit("user-1") is None
+        assert asyncio.run(email_router.email_rate_limiter.reserve("user-1"))[0] is None
+
+    def test_cancelled_send_keeps_reservation(self, fake_email_client, monkeypatch):
+        monkeypatch.setattr(email_router.email_rate_limiter, "limit", 1)
+
+        async def cancel_request():
+            dependency = email_router.rate_limited_user(SimpleNamespace(id="user-1"))
+            reservation = await anext(dependency)
+            await reservation.start_send()
+            with pytest.raises(asyncio.CancelledError):
+                await dependency.athrow(asyncio.CancelledError())
+
+        asyncio.run(cancel_request())
+        assert asyncio.run(email_router.email_rate_limiter.reserve("user-1"))[0] == 3600
 
     @pytest.mark.parametrize("path, form, subject, title", ENDPOINTS)
     @pytest.mark.parametrize(
@@ -758,9 +826,7 @@ class TestRateLimit:
             ("invalid_image", 400),
             ("invalid_text", 422),
             ("not_configured", 503),
-            ("send_failed", 502),
-            ("send_timeout", 504),
-            ("unexpected_error", 500),
+            ("confirmed_failed", 502),
         ],
     )
     def test_failed_submissions_do_not_consume_budget(
@@ -787,13 +853,8 @@ class TestRateLimit:
                 data = {**form, "description": "x" * (email_router.MAX_TEXT_LENGTH + 1)}
             elif failure == "not_configured":
                 patch.setattr(email_router, "AZURE_EMAIL_CONNECTION_STRING", "")
-            elif failure == "send_failed":
-                patch.setattr(fake_email_client, "error", HttpResponseError("failed"))
-            elif failure == "send_timeout":
-                patch.setattr(email_router, "EMAIL_SEND_TIMEOUT_SECONDS", 0.001)
-                patch.setattr(fake_email_client, "send_delay", 0.01)
-            elif failure == "unexpected_error":
-                patch.setattr(fake_email_client, "error", RuntimeError("failed"))
+            elif failure == "confirmed_failed":
+                patch.setattr(fake_email_client, "result", {"status": "Failed"})
 
             for _ in range(3):
                 assert (
@@ -804,6 +865,48 @@ class TestRateLimit:
         for _ in range(2):
             assert client.post(path, data=form).status_code == 200
         assert client.post(path, data=form).status_code == 429
+
+    @pytest.mark.parametrize("path, form, subject, title", ENDPOINTS)
+    @pytest.mark.parametrize(
+        "failure, expected_status",
+        [("send_failed", 502), ("send_timeout", 504), ("unexpected_error", 500)],
+    )
+    def test_unknown_send_outcomes_keep_reservation(
+        self,
+        client,
+        fake_email_client,
+        monkeypatch,
+        path,
+        form,
+        subject,
+        title,
+        failure,
+        expected_status,
+    ):
+        if failure == "send_failed":
+            monkeypatch.setattr(fake_email_client, "error", HttpResponseError("failed"))
+        elif failure == "send_timeout":
+            monkeypatch.setattr(email_router, "EMAIL_SEND_TIMEOUT_SECONDS", 0.001)
+            monkeypatch.setattr(fake_email_client, "send_delay", 0.01)
+        else:
+            monkeypatch.setattr(fake_email_client, "error", RuntimeError("failed"))
+
+        for _ in range(5):
+            assert client.post(path, data=form).status_code == expected_status
+        assert client.post(path, data=form).status_code == 429
+
+    @pytest.mark.parametrize("path, form, subject, title", ENDPOINTS)
+    @pytest.mark.parametrize("method", ["reserve", "start_send"])
+    def test_redis_failure_prevents_send(
+        self, client, fake_email_client, monkeypatch, path, form, subject, title, method
+    ):
+        async def fail(*args):
+            raise RedisConnectionError("unavailable")
+
+        monkeypatch.setattr(email_router.email_rate_limiter, method, fail)
+        response = client.post(path, data=form)
+        assert response.status_code == 503
+        assert fake_email_client.sent_messages == []
 
     def test_sixth_submission_in_window_returns_429(self, client, fake_email_client):
         for _ in range(5):

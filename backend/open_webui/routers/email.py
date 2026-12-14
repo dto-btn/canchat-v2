@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import logging
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional
@@ -9,6 +10,7 @@ from azure.communication.email.aio import EmailClient
 from azure.core.exceptions import HttpResponseError
 from azure.core.rest import HttpRequest
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from redis.exceptions import RedisError
 from fastapi import (
     APIRouter,
     Depends,
@@ -24,9 +26,10 @@ from open_webui.config import (
     EMAIL_SENDER_ADDRESS,
     EMAIL_SUPPORT_RECIPIENTS,
 )
-from open_webui.env import SRC_LOG_LEVELS
+from open_webui.env import REDIS_URL, SRC_LOG_LEVELS
+from open_webui.models.users import UserModel
 from open_webui.utils.auth import get_verified_user
-from open_webui.utils.rate_limit import RateLimiter
+from open_webui.utils.redis_rate_limit import RedisRateLimiter
 
 log = logging.getLogger(__name__)
 log.setLevel(SRC_LOG_LEVELS["EMAIL"])
@@ -58,7 +61,13 @@ EMAIL_SEND_TIMEOUT_SECONDS = 60
 
 # Issue reports and suggestions share one per-user budget, which protects the
 # support inbox and the Azure sending quota from a user submitting in a loop.
-email_rate_limiter = RateLimiter("support-email", limit=5, window_seconds=60 * 60)
+email_rate_limiter = RedisRateLimiter(
+    REDIS_URL,
+    "support-email",
+    limit=5,
+    window_seconds=60 * 60,
+    grace_seconds=EMAIL_SEND_TIMEOUT_SECONDS,
+)
 
 # The forms only accept images. The filename and content type are whatever the
 # client sends, so the type is decided from the file's leading bytes instead.
@@ -208,6 +217,7 @@ async def send_email(
     reply_to: str,
     attachments: List[dict],
     omitted: List[str],
+    reservation: "EmailReservation",
 ) -> tuple[Optional[str], List[str]]:
     """Send an email and return its Azure message id and omitted filenames."""
     if not (
@@ -263,6 +273,7 @@ async def send_email(
         ) as client:
             # The SDK polls every 30s by default; poll faster and cap the total wait.
             async with asyncio.timeout(EMAIL_SEND_TIMEOUT_SECONDS):
+                await reservation.start_send()
                 poller = await client.begin_send(
                     message, polling_interval=EMAIL_POLLING_INTERVAL_SECONDS
                 )
@@ -283,6 +294,8 @@ async def send_email(
         )
 
     if result.get("status") != "Succeeded":
+        if result.get("status") == "Failed":
+            reservation.definitely_failed = True
         log.error(f"Email send failed: {result.get('error')}")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -292,10 +305,44 @@ async def send_email(
     return result.get("id"), omitted
 
 
+@dataclass
+class EmailReservation:
+    user: UserModel
+    limiter: RedisRateLimiter
+    token: str
+    send_started: bool = False
+    definitely_failed: bool = False
+
+    async def start_send(self):
+        # Mark uncertain before the Redis call so cancellation cannot release it.
+        self.send_started = True
+        try:
+            active = await self.limiter.start_send(self.user.id, self.token)
+        except (RedisError, ValueError):
+            log.exception("Email rate limiter unavailable before send")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Email service is temporarily unavailable.",
+            )
+        if not active:
+            log.error("Email rate limit reservation expired before send")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Email service is temporarily unavailable.",
+            )
+
+
 async def rate_limited_user(user=Depends(get_verified_user)):
     """The signed-in user, once they are within their email budget."""
     limiter = email_rate_limiter
-    retry_after, reservation = limiter.reserve(user.id)
+    try:
+        retry_after, token = await limiter.reserve(user.id)
+    except (RedisError, ValueError):
+        log.exception("Email rate limiter unavailable")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Email service is temporarily unavailable.",
+        )
     if retry_after is not None:
         log.warning(f"Email rate limit reached for user {user.id}")
         raise HTTPException(
@@ -303,23 +350,31 @@ async def rate_limited_user(user=Depends(get_verified_user)):
             detail="You've sent too many reports. Please try again later.",
             headers={"Retry-After": str(retry_after)},
         )
-    assert reservation is not None
+    assert token is not None
+    reservation = EmailReservation(user, limiter, token)
     try:
-        yield user
+        yield reservation
     except BaseException:
-        limiter.release(user.id, reservation)
+        if not reservation.send_started or reservation.definitely_failed:
+            try:
+                await limiter.release(user.id, token)
+            except (RedisError, ValueError):
+                log.exception("Could not release email rate limit reservation")
         raise
 
 
 async def submit_form(
-    title: str, user, sections: List[tuple], files: Optional[List[UploadFile]]
+    title: str,
+    reservation: EmailReservation,
+    sections: List[tuple],
+    files: Optional[List[UploadFile]],
 ):
     kind = title.lower()
     log.info("Processing %s submission", kind)
 
     try:
         # Always use the signed-in user's address for replies.
-        submitter = user.email
+        submitter = reservation.user.email
         attachments, omitted = await build_attachments(files)
         message_id, omitted = await send_email(
             subject=f"CANCHAT {title} - {submitter}",
@@ -328,6 +383,7 @@ async def submit_form(
             reply_to=submitter,
             attachments=attachments,
             omitted=omitted,
+            reservation=reservation,
         )
 
         log.info("%s sent: %s", title, message_id)
@@ -356,11 +412,11 @@ async def report_issue(
     description: str = Form(..., max_length=MAX_TEXT_LENGTH),
     stepsToReproduce: str = Form(..., max_length=MAX_TEXT_LENGTH),
     files: Optional[List[UploadFile]] = File(None),
-    user=Depends(rate_limited_user),
+    reservation=Depends(rate_limited_user),
 ):
     return await submit_form(
         title="Issue Report",
-        user=user,
+        reservation=reservation,
         sections=[
             ("Description", description),
             ("Steps to Reproduce", stepsToReproduce),
@@ -378,11 +434,11 @@ async def report_issue(
 async def submit_suggestion(
     description: str = Form(..., max_length=MAX_TEXT_LENGTH),
     files: Optional[List[UploadFile]] = File(None),
-    user=Depends(rate_limited_user),
+    reservation=Depends(rate_limited_user),
 ):
     return await submit_form(
         title="Suggestion",
-        user=user,
+        reservation=reservation,
         sections=[("Suggestion", description)],
         files=files,
     )
