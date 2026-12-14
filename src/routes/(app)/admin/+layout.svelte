@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getI18n } from '$lib/utils/context';
+	import { getSectionHeading } from '$lib/utils/routeHeading';
 
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -11,21 +12,19 @@
 	import NavbarExtras from '$lib/components/common/NavbarExtras.svelte';
 
 	const i18n = getI18n();
-	const sectionTitles: Record<string, string> = {
-		users: 'Users & Access',
-		evaluations: 'Evaluations',
-		functions: 'Functions',
-		settings: 'Settings'
-	};
-
 	let loaded = false;
-	$: section = $page.url.pathname.split('/')[2];
-	$: sectionTitle = sectionTitles[section] ?? 'Admin Panel';
-	$: action = $page.url.pathname.split('/')[3];
-	$: heading = [
-		...(action === 'create' ? [$i18n.t('Create')] : action === 'edit' ? [$i18n.t('Edit')] : []),
-		$i18n.t(sectionTitle)
-	].join(' - ');
+	$: layoutTitle = $i18n.t('Admin Panel');
+	$: heading = getSectionHeading(
+		$page.url.pathname,
+		$i18n.t.bind($i18n),
+		{
+			users: () => $i18n.t('Users & Access'),
+			evaluations: () => $i18n.t('Evaluations'),
+			functions: () => $i18n.t('Functions'),
+			settings: () => $i18n.t('Settings')
+		},
+		layoutTitle
+	);
 
 	const waitForAuthBootstrap = async () => {
 		if ($authBootstrapReady) {
@@ -56,7 +55,7 @@
 
 <svelte:head>
 	<title>
-		{heading} - {$i18n.t('Admin Panel')} | {$WEBUI_NAME}
+		{heading === layoutTitle ? heading : `${heading} - ${layoutTitle}`} | {$WEBUI_NAME}
 	</title>
 </svelte:head>
 

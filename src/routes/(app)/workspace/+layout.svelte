@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getI18n } from '$lib/utils/context';
+	import { getSectionHeading } from '$lib/utils/routeHeading';
 
 	import { onMount } from 'svelte';
 	import { WEBUI_NAME, showSidebar, user } from '$lib/stores';
@@ -11,23 +12,21 @@
 	import MenuLines from '$lib/components/icons/MenuLines.svelte';
 
 	const i18n = getI18n();
-	const sectionTitles: Record<string, string> = {
-		models: 'Models',
-		knowledge: 'Knowledge',
-		prompts: 'Prompts',
-		tools: 'Tools',
-		metrics: 'Metrics',
-		functions: 'Functions'
-	};
-
 	let loaded = false;
-	$: section = $page.url.pathname.split('/')[2];
-	$: sectionTitle = sectionTitles[section] ?? 'Workspace';
-	$: action = $page.url.pathname.split('/')[3];
-	$: heading = [
-		...(action === 'create' ? [$i18n.t('Create')] : action === 'edit' ? [$i18n.t('Edit')] : []),
-		$i18n.t(sectionTitle)
-	].join(' - ');
+	$: layoutTitle = $i18n.t('Workspace');
+	$: heading = getSectionHeading(
+		$page.url.pathname,
+		$i18n.t.bind($i18n),
+		{
+			models: () => $i18n.t('Models'),
+			knowledge: () => $i18n.t('Knowledge'),
+			prompts: () => $i18n.t('Prompts'),
+			tools: () => $i18n.t('Tools'),
+			metrics: () => $i18n.t('Metrics'),
+			functions: () => $i18n.t('Functions')
+		},
+		layoutTitle
+	);
 
 	const waitForAuthBootstrap = async () => {
 		if ($authBootstrapReady) {
@@ -84,7 +83,7 @@
 
 <svelte:head>
 	<title>
-		{heading} - {$i18n.t('Workspace')} | {$WEBUI_NAME}
+		{heading === layoutTitle ? heading : `${heading} - ${layoutTitle}`} | {$WEBUI_NAME}
 	</title>
 </svelte:head>
 

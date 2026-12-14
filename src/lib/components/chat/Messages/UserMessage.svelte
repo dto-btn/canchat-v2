@@ -51,6 +51,12 @@
 			message = JSON.parse(JSON.stringify(history.messages[messageId]));
 		}
 	}
+	$: authorLabel = message.user
+		? $i18n.t('You')
+		: $settings.showUsername || $_user?.name !== user?.name
+			? (user?.name ?? $i18n.t('You'))
+			: $i18n.t('You');
+	$: authorName = message.user ? `${authorLabel} ${message.user}` : authorLabel;
 
 	const copyToClipboard = async (text: any) => {
 		const res = await _copyToClipboard(text);
@@ -97,11 +103,7 @@
 
 <div class=" flex w-full user-message" id="message-{message.id}">
 	<h2 class="sr-only">
-		{message.user
-			? $i18n.t('You')
-			: $settings.showUsername || $_user?.name !== user?.name
-				? (user?.name ?? $i18n.t('You'))
-				: $i18n.t('You')}:
+		{authorName}:
 		{typeof message.content === 'string' ? getMessageHeadingPreview(message.content) : ''}
 	</h2>
 	{#if !($settings?.chatBubble ?? true)}
@@ -119,13 +121,9 @@
 		{#if !($settings?.chatBubble ?? true)}
 			<div>
 				<Name>
+					{authorLabel}
 					{#if message.user}
-						{$i18n.t('You')}
-						<span class=" text-gray-500 text-sm font-medium">{message?.user ?? ''}</span>
-					{:else if $settings.showUsername || $_user.name !== user.name}
-						{user.name}
-					{:else}
-						{$i18n.t('You')}
+						<span class=" text-gray-500 text-sm font-medium">{message.user}</span>
 					{/if}
 
 					{#if message.timestamp}

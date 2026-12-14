@@ -3,8 +3,40 @@ import { createInstance } from 'i18next';
 import { marked } from 'marked';
 import { get, writable } from 'svelte/store';
 import { createServer } from 'vite';
+import fr from '../../../../src/lib/i18n/locales/fr-CA/translation.json' with { type: 'json' };
 
 const rendered = new Map<string, string>();
+const layoutSections = [
+	[
+		'admin',
+		'Admin Panel',
+		[
+			['users', 'Users & Access'],
+			['evaluations', 'Evaluations'],
+			['functions', 'Functions'],
+			['settings', 'Settings']
+		]
+	],
+	[
+		'workspace',
+		'Workspace',
+		[
+			['models', 'Models'],
+			['knowledge', 'Knowledge'],
+			['prompts', 'Prompts'],
+			['tools', 'Tools'],
+			['metrics', 'Metrics'],
+			['functions', 'Functions']
+		]
+	]
+] as const;
+const authorCases = [
+	{ key: 'delegated', name: 'Alex', messageUser: 'model-agent', showUsername: false },
+	{ key: 'different', name: 'Sam', showUsername: false },
+	{ key: 'username', name: 'Alex', showUsername: true },
+	{ key: 'missing', showUsername: true },
+	{ key: 'missing-current', name: 'Sam', showUsername: false }
+] as const;
 
 test.beforeAll(async () => {
 	test.setTimeout(120000);
@@ -66,6 +98,12 @@ test.beforeAll(async () => {
 		);
 		const { default: ErrorPage } = await server.ssrLoadModule('/src/routes/+error.svelte');
 		const { default: AuthPage } = await server.ssrLoadModule('/src/routes/auth/+page.svelte');
+		const { default: AdminLayout } = await server.ssrLoadModule(
+			'/src/routes/(app)/admin/+layout.svelte'
+		);
+		const { default: WorkspaceLayout } = await server.ssrLoadModule(
+			'/src/routes/(app)/workspace/+layout.svelte'
+		);
 
 		for (const locale of ['en-GB', 'fr-CA']) {
 			const i18n = createInstance();
@@ -75,6 +113,27 @@ test.beforeAll(async () => {
 				resources: { 'fr-CA': { translation: translations } }
 			});
 			const context = new Map([['i18n', writable(i18n)]]);
+			for (const [layout, , sections] of layoutSections) {
+				const component = layout === 'admin' ? AdminLayout : WorkspaceLayout;
+				const paths = [`/${layout}`, `/${layout}/`, `/${layout}/unknown`];
+				for (const [section] of sections) {
+					for (const action of ['', '/create', '/edit/id']) {
+						paths.push(`/${layout}/${section}${action}`);
+					}
+				}
+				for (const pathname of paths) {
+					const layoutContext = new Map<string, unknown>(context);
+					layoutContext.set('__svelte__', {
+						page: writable({ url: new URL(pathname, 'http://localhost') }),
+						navigating: writable(null),
+						updated: writable(false)
+					});
+					rendered.set(
+						`${locale}-layout-${pathname}`,
+						component.render({}, { context: layoutContext }).head
+					);
+				}
+			}
 			rendered.set(`${locale}-terms-title`, TermsPage.render({}, { context }).head);
 			rendered.set(`${locale}-conditions-title`, ConditionsPage.render({}, { context }).head);
 			const errorContext = new Map<string, unknown>(context);
@@ -109,6 +168,36 @@ test.beforeAll(async () => {
 						{ context }
 					).html
 				);
+				for (const author of authorCases) {
+					settings.set({ chatBubble, showUsername: author.showUsername });
+					user.set(
+						author.key === 'missing-current'
+							? null
+							: { id: 'alex', name: 'Alex', role: 'user', profile_image_url: '/user.png' }
+					);
+					rendered.set(
+						`${locale}-${chatBubble}-author-${author.key}`,
+						UserMessage.render(
+							{
+								history: {
+									messages: {
+										question: {
+											...userMessage,
+											user: 'messageUser' in author ? author.messageUser : undefined
+										}
+									}
+								},
+								messageId: 'question',
+								user: 'name' in author ? { name: author.name } : undefined,
+								siblings: [],
+								readOnly: true
+							},
+							{ context }
+						).html
+					);
+				}
+				user.set({ id: 'alex', name: 'Alex', role: 'user', profile_image_url: '/user.png' });
+				settings.set({ chatBubble });
 			}
 			rendered.set(
 				`${locale}-response`,
@@ -229,7 +318,49 @@ for (const locale of ['en-GB', 'fr-CA']) {
 				`${locale === 'fr-CA' ? 'Vous' : 'You'}: A question`
 			);
 		});
+
+		test(`user author names match visible labels in ${locale}, bubbles ${chatBubble}`, async ({
+			page
+		}) => {
+			const you = locale === 'fr-CA' ? 'Vous' : 'You';
+			for (const author of authorCases) {
+				const expected =
+					author.key === 'delegated' ? `${you} model-agent` : 'name' in author ? author.name : you;
+				await page.setContent(rendered.get(`${locale}-${chatBubble}-author-${author.key}`)!);
+				await expect(page.getByRole('heading', { level: 2 })).toHaveText(`${expected}: A question`);
+				if (!chatBubble) {
+					await expect(page.locator('.user-message .font-semibold').first()).toHaveText(expected);
+				}
+			}
+		});
 	}
+
+	test(`layout document titles use translated sections without duplicate suffixes in ${locale}`, async ({
+		page
+	}) => {
+		const translate = (key: keyof typeof fr) => (locale === 'fr-CA' ? fr[key] || key : key);
+		for (const [layout, fallback, sections] of layoutSections) {
+			for (const path of [`/${layout}`, `/${layout}/`, `/${layout}/unknown`]) {
+				await page.setContent(rendered.get(`${locale}-layout-${path}`)!);
+				await expect(page).toHaveTitle(`${translate(fallback)} | Custom name`);
+			}
+			for (const [section, label] of sections) {
+				for (const action of ['', 'create', 'edit']) {
+					const suffix = action === 'edit' ? '/edit/id' : action ? `/${action}` : '';
+					const prefix =
+						action === 'create'
+							? `${translate('Create')} - `
+							: action === 'edit'
+								? `${translate('Edit')} - `
+								: '';
+					await page.setContent(rendered.get(`${locale}-layout-/${layout}/${section}${suffix}`)!);
+					await expect(page).toHaveTitle(
+						`${prefix}${translate(label)} - ${translate(fallback)} | Custom name`
+					);
+				}
+			}
+		}
+	});
 
 	test(`assistant messages and Markdown headings are semantic in ${locale}`, async ({
 		page,

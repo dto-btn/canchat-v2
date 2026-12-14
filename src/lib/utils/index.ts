@@ -852,10 +852,9 @@ export const removeDetailsWithReasoning = (content: any) => {
 };
 
 export const getMessageHeadingPreview = (content: string): string => {
-	const visibleContent = removeDetailsWithReasoning(content).replace(
-		/<details\s+type="reasoning"[^>]*>[\s\S]*$/i,
-		''
-	);
+	const visibleContent = content
+		.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, ' ')
+		.replace(/<details\b[^>]*>[\s\S]*$/i, ' ');
 	const withoutCode = visibleContent.replace(/```[\s\S]*?(?:```|$)/g, ' ');
 	let head = withoutCode.slice(0, 1000);
 	if (/[\uD800-\uDBFF]$/.test(head) && /[\uDC00-\uDFFF]/.test(withoutCode[1000] ?? '')) {
