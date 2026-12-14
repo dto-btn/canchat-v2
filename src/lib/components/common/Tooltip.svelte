@@ -3,38 +3,49 @@
 
 	import { onDestroy } from 'svelte';
 
-	import tippy from 'tippy.js';
+	import tippy, { type Instance, type Placement } from 'tippy.js';
 
-	export let placement = 'top';
+	export let placement: Placement = 'top';
 	export let content = `I'm a tooltip!`;
 	export let touch = true;
 	export let className = 'flex';
 	export let theme = '';
-	export let offset = [0, 4];
+	export let offset: [number, number] = [0, 4];
 	export let allowHTML = true;
 	export let popperOptions: Record<string, any> = {};
 	export let tippyOptions: Record<string, any> = {};
 	export let tooltipID = '';
+	export let describe = false;
 
-	let tooltipElement: any;
-	let tooltipInstance: any;
+	let tooltipElement: HTMLDivElement;
+	let tooltipInstance: Instance | undefined;
+	$: descriptionId =
+		describe && content && tooltipInstance
+			? `tooltip-description-${tooltipInstance.id}`
+			: undefined;
 
 	const hideOnEsc = {
 		name: 'hideOnEsc',
 		defaultValue: true,
-		fn({ hide }: any) {
-			function onKeyDown(event: any) {
-				if (event.keyCode === 27) {
+		fn({ reference, popper, hide }: Instance) {
+			function onKeyDown(event: KeyboardEvent) {
+				if (event.key === 'Escape') {
+					const ownsFocus =
+						reference.contains(document.activeElement) || popper.contains(document.activeElement);
 					hide();
+					if (ownsFocus) {
+						event.preventDefault();
+						event.stopPropagation();
+					}
 				}
 			}
 
 			return {
 				onShow() {
-					document.addEventListener('keydown', onKeyDown);
+					window.addEventListener('keydown', onKeyDown, true);
 				},
 				onHide() {
-					document.removeEventListener('keydown', onKeyDown);
+					window.removeEventListener('keydown', onKeyDown, true);
 				}
 			};
 		}
@@ -65,9 +76,8 @@
 			});
 		}
 	} else if (tooltipInstance && content === '') {
-		if (tooltipInstance) {
-			tooltipInstance.destroy();
-		}
+		tooltipInstance.destroy();
+		tooltipInstance = undefined;
 	}
 
 	onDestroy(() => {
@@ -78,5 +88,12 @@
 </script>
 
 <div bind:this={tooltipElement} class={className}>
-	<slot />
+	<slot {descriptionId} />
+	{#if descriptionId}
+		<span id={descriptionId} hidden
+			>{allowHTML
+				? DOMPurify.sanitize(content, { RETURN_DOM_FRAGMENT: true }).textContent
+				: content}</span
+		>
+	{/if}
 </div>

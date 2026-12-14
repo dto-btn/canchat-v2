@@ -67,8 +67,8 @@ export class BasePage {
 		this.userProfileButton = this.page.getByRole('button', {
 			name: this.t['User Menu'] || 'User Menu'
 		});
-		this.headerLanguageButtonEN = this.page.getByRole('button', { name: 'EN', exact: true });
-		this.headerLanguageButtonFR = this.page.getByRole('button', { name: 'FR', exact: true });
+		this.headerLanguageButtonEN = this.page.getByRole('button', { name: 'English', exact: true });
+		this.headerLanguageButtonFR = this.page.getByRole('button', { name: 'Français', exact: true });
 
 		this.menuSettings = this.page.getByRole('menuitem', { name: this.t['Settings'] || 'Settings' });
 		this.menuAdminPanel = this.page.getByRole('menuitem', {

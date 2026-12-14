@@ -8,7 +8,8 @@
 	import { WEBUI_NAME, config, functions, models } from '$lib/stores';
 	import { onMount, tick } from 'svelte';
 
-	import { goto } from '$app/navigation';
+	import { goto } from '$lib/navigation';
+	import { localizedRoute } from '$lib/utils/localizedRoutes';
 	import {
 		createNewFunction,
 		deleteFunctionById,
@@ -211,9 +212,10 @@
 		<div>
 			<a
 				class=" px-2 py-2 rounded-xl hover:bg-gray-700/10 dark:hover:bg-gray-100/10 dark:text-gray-300 dark:hover:text-white transition font-medium text-sm flex items-center space-x-1"
-				href="/admin/functions/create"
+				href={localizedRoute('/admin/functions/create', $i18n.language)}
+				aria-label={$i18n.t('Create a function')}
 			>
-				<Plus className="size-3.5" />
+				<Plus className="size-3.5" aria-hidden="true" />
 			</a>
 		</div>
 	</div>
@@ -226,7 +228,10 @@
 		>
 			<a
 				class=" flex flex-1 space-x-3.5 cursor-pointer w-full"
-				href={`/admin/functions/edit?id=${encodeURIComponent(func.id)}`}
+				href={localizedRoute(
+					'/admin/functions/edit?id=' + encodeURIComponent(func.id),
+					$i18n.language
+				)}
 			>
 				<div class="flex items-center text-left">
 					<div class=" flex-1 self-center pl-1">

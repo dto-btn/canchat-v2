@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { getI18n } from '$lib/utils/context';
 	import { goto } from '$app/navigation';
 	import { acceptTerms, getTermsStatus } from '$lib/apis/terms';
 	import {
@@ -12,9 +11,20 @@
 	import { getRequestToken } from '$lib/services/auth';
 
 	import Terms from '$lib/components/layout/Terms.svelte';
-	import termsMarkdown from '$lib/i18n/locales/en-GB/terms.md?raw';
-
-	const i18n = getI18n();
+	export let markdown: string;
+	export let alternate: { href: string; lang: 'en-GB' | 'fr-CA'; name: string };
+	export let copy: {
+		title: string;
+		returnToChat: string;
+		checking: string;
+		updating: string;
+		accept: string;
+		success: string;
+		failure: string;
+		repeatedFailure: string;
+		supportLead: string;
+		supportName: string;
+	};
 
 	let accepting = false;
 	let accepted = false;
@@ -72,34 +82,27 @@
 			await runWithRetry(() => acceptTerms(getRequestToken()), TERMS_MAX_RETRY_ATTEMPTS);
 
 			acceptTermsFailureCount = 0;
-			toast.success('Terms accepted. Redirecting to CANChat.');
+			toast.success(copy.success);
 			await goto('/');
 		} catch (e) {
 			acceptTermsFailureCount += 1;
 
-			if (acceptTermsFailureCount >= TERMS_MAX_RETRY_ATTEMPTS) {
-				toast.error(
-					'Repeated attempts to record acceptance have failed. Please wait a few minutes before retrying.'
-				);
-			} else {
-				toast.error('Failed to record acceptance. Please try again.');
-			}
+			toast.error(
+				acceptTermsFailureCount >= TERMS_MAX_RETRY_ATTEMPTS ? copy.repeatedFailure : copy.failure
+			);
 		} finally {
 			accepting = false;
 		}
 	};
 
-	onMount(async () => {
-		await $i18n.changeLanguage('en-GB');
-		await loadTermsStatus();
-	});
+	onMount(loadTermsStatus);
 </script>
 
 <div class="w-full h-screen max-h-[100dvh] overflow-y-auto bg-white dark:bg-gray-950">
 	<div class="max-w-5xl mx-auto px-4 py-6 text-black dark:text-white">
 		<div class="flex flex-col md:flex-row items-start md:items-center justify-between">
 			<h1 class="text-3xl font-bold mb-2 md:mb-0 md:mr-4 dark:text-white">
-				CANChat – Terms of Use
+				{copy.title}
 			</h1>
 
 			<div>
@@ -108,15 +111,17 @@
 						href="/"
 						class="px-4 py-2 mr-2 bg-purple-800 text-white rounded-md hover:bg-purple-800/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 dark:focus-visible:ring-purple-300"
 					>
-						Return to CANChat
+						{copy.returnToChat}
 					</a>
 				{/if}
 
 				<a
-					href="/conditions"
+					href={alternate.href}
+					lang={alternate.lang}
+					hreflang={alternate.lang}
 					class="px-4 py-2 bg-purple-800 text-white rounded-md hover:bg-purple-800/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 dark:focus-visible:ring-purple-300"
 				>
-					Français
+					{alternate.name}
 				</a>
 			</div>
 		</div>
@@ -124,7 +129,7 @@
 		<div
 			class="mt-2 p-3 w-full rounded-lg border border-neutral-500 text-neutral-900 dark:text-neutral-100 dark:bg-gray-900 shadow"
 		>
-			<Terms markdown={termsMarkdown} />
+			<Terms {markdown} />
 		</div>
 
 		<div class="mt-3 flex justify-center">
@@ -137,9 +142,9 @@
 					class="px-4 py-2 bg-purple-800 text-white rounded-md hover:bg-purple-800/80 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 dark:focus-visible:ring-purple-300"
 				>
 					{#if checkingTermsStatus}
-						Checking terms...
+						{copy.checking}
 					{:else}
-						Return to CANChat
+						{copy.returnToChat}
 					{/if}
 				</button>
 			{:else}
@@ -155,11 +160,11 @@
 							class="px-4 py-2 bg-purple-800 text-white rounded-md hover:bg-purple-800/80 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 dark:focus-visible:ring-purple-300"
 						>
 							{#if checkingTermsStatus}
-								Checking terms...
+								{copy.checking}
 							{:else if accepting}
-								Updating...
+								{copy.updating}
 							{:else}
-								I Accept Terms
+								{copy.accept}
 							{/if}
 						</button>
 					{/if}
@@ -174,10 +179,10 @@
 								>!</span
 							>
 							<p>
-								Unable to verify terms status. Please contact
+								{copy.supportLead}
 								<a
 									class="font-semibold underline underline-offset-2"
-									href={`mailto:${TERMS_SUPPORT_EMAIL}`}>CANChat Support</a
+									href={`mailto:${TERMS_SUPPORT_EMAIL}`}>{copy.supportName}</a
 								>.
 							</p>
 						</div>
@@ -193,8 +198,7 @@
 								>!</span
 							>
 							<p>
-								Repeated attempts to record acceptance have failed. Please wait a few minutes before
-								retrying.
+								{copy.repeatedFailure}
 							</p>
 						</div>
 					{/if}
