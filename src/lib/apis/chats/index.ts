@@ -1,6 +1,7 @@
 import { WEBUI_API_BASE_URL } from '$lib/constants';
 import { apiJson, type ApiRequestOptions } from '$lib/apis/client';
 import { getTimeRange } from '$lib/utils';
+import type { ResponseLanguage } from '$lib/utils/response-language';
 
 const chatApi = async <T = unknown>(path: string, options: ApiRequestOptions = {}) => {
 	return apiJson<T>(`${WEBUI_API_BASE_URL}${path}`, {
@@ -241,6 +242,22 @@ export const updateChatById = async (token: string, id: string, chat: object) =>
 			chat: chat
 		})
 	});
+};
+
+export const updateResponseLanguage = async (
+	token: string,
+	chatId: string,
+	messageId: string,
+	language: ResponseLanguage | undefined
+) => {
+	return chatApi(
+		`/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/response-language`,
+		{
+			method: 'POST',
+			token,
+			body: JSON.stringify({ language: language ?? null })
+		}
+	);
 };
 
 export const deleteChatById = async (token: string, id: string) => {
