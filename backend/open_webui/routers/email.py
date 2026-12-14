@@ -355,7 +355,7 @@ async def submit_form(
 async def report_issue(
     description: str = Form(..., max_length=MAX_TEXT_LENGTH),
     stepsToReproduce: str = Form(..., max_length=MAX_TEXT_LENGTH),
-    files: List[UploadFile] = File(None),
+    files: Optional[List[UploadFile]] = File(None),
     user=Depends(rate_limited_user),
 ):
     return await submit_form(
@@ -377,7 +377,7 @@ async def report_issue(
 @router.post("/suggestion")
 async def submit_suggestion(
     description: str = Form(..., max_length=MAX_TEXT_LENGTH),
-    files: List[UploadFile] = File(None),
+    files: Optional[List[UploadFile]] = File(None),
     user=Depends(rate_limited_user),
 ):
     return await submit_form(
