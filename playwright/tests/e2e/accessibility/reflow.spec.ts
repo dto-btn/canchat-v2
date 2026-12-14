@@ -488,6 +488,7 @@ test('response language is reachable and operable with a keyboard', async ({ pag
 	await page.keyboard.press('Escape');
 	await expect(language).toBeFocused();
 	await page.keyboard.press('Enter');
+	await expect(page.getByRole('menuitemradio', { name: 'Same as page language' })).toBeFocused();
 	await page.keyboard.press('End');
 	await expect(page.getByRole('menuitemradio', { name: 'Français' })).toBeFocused();
 	await page.keyboard.press('Enter');
