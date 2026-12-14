@@ -556,15 +556,14 @@
 												maxWidth: 'none',
 												hideOnClick: false,
 												trigger: 'mouseenter focus',
-												interactive: false,
+												interactive: true,
 												animation: 'fade',
 												duration: [200, 150],
 												onCreate: handleWikiGroundingTooltipCreate
 											}}
 										>
-											<div class=" ">
-												{$i18n.t('Knowledge Grounding')}
-											</div>
+											<span aria-hidden="true">{$i18n.t('Knowledge Grounding')}</span>
+											<span class="sr-only">{$i18n.t('Knowledge Grounding enabled')}</span>
 										</Tooltip>
 									</div>
 								</div>
