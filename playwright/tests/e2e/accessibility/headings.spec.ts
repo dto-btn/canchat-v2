@@ -4,6 +4,7 @@ import { marked } from 'marked';
 import { get, writable } from 'svelte/store';
 import { createServer } from 'vite';
 import fr from '../../../../src/lib/i18n/locales/fr-CA/translation.json' with { type: 'json' };
+import { localizedRoute } from '../../../../src/lib/utils/localizedRoutes';
 
 const rendered = new Map<string, string>();
 const layoutSections = [
@@ -92,9 +93,9 @@ test.beforeAll(async () => {
 		const { default: ChannelMessage } = await server.ssrLoadModule(
 			'/src/lib/components/channel/Messages/Message.svelte'
 		);
-		const { default: TermsPage } = await server.ssrLoadModule('/src/routes/terms/+page.svelte');
+		const { default: TermsPage } = await server.ssrLoadModule('/src/routes/en/terms/+page.svelte');
 		const { default: ConditionsPage } = await server.ssrLoadModule(
-			'/src/routes/conditions/+page.svelte'
+			'/src/routes/fr/conditions/+page.svelte'
 		);
 		const { default: ErrorPage } = await server.ssrLoadModule('/src/routes/+error.svelte');
 		const { default: AuthPage } = await server.ssrLoadModule('/src/routes/auth/+page.svelte');
@@ -117,11 +118,14 @@ test.beforeAll(async () => {
 				const component = layout === 'admin' ? AdminLayout : WorkspaceLayout;
 				const paths = [`/${layout}`, `/${layout}/`, `/${layout}/unknown`];
 				for (const [section] of sections) {
-					for (const action of ['', '/create', '/edit/id']) {
+					for (const action of ['', '/create', '/edit']) {
 						paths.push(`/${layout}/${section}${action}`);
 					}
 				}
-				for (const pathname of paths) {
+				const localizedPaths = new Set(
+					paths.flatMap((path) => [path, localizedRoute(path, locale)])
+				);
+				for (const pathname of localizedPaths) {
 					const layoutContext = new Map<string, unknown>(context);
 					layoutContext.set('__svelte__', {
 						page: writable({ url: new URL(pathname, 'http://localhost') }),
@@ -341,22 +345,27 @@ for (const locale of ['en-GB', 'fr-CA']) {
 		const translate = (key: keyof typeof fr) => (locale === 'fr-CA' ? fr[key] || key : key);
 		for (const [layout, fallback, sections] of layoutSections) {
 			for (const path of [`/${layout}`, `/${layout}/`, `/${layout}/unknown`]) {
-				await page.setContent(rendered.get(`${locale}-layout-${path}`)!);
-				await expect(page).toHaveTitle(`${translate(fallback)} | Custom name`);
+				for (const pathname of new Set([path, localizedRoute(path, locale)])) {
+					await page.setContent(rendered.get(`${locale}-layout-${pathname}`)!);
+					await expect(page).toHaveTitle(`${translate(fallback)} | Custom name`);
+				}
 			}
 			for (const [section, label] of sections) {
 				for (const action of ['', 'create', 'edit']) {
-					const suffix = action === 'edit' ? '/edit/id' : action ? `/${action}` : '';
+					const suffix = action ? `/${action}` : '';
 					const prefix =
 						action === 'create'
 							? `${translate('Create')} - `
 							: action === 'edit'
 								? `${translate('Edit')} - `
 								: '';
-					await page.setContent(rendered.get(`${locale}-layout-/${layout}/${section}${suffix}`)!);
-					await expect(page).toHaveTitle(
-						`${prefix}${translate(label)} - ${translate(fallback)} | Custom name`
-					);
+					const path = `/${layout}/${section}${suffix}`;
+					for (const pathname of new Set([path, localizedRoute(path, locale)])) {
+						await page.setContent(rendered.get(`${locale}-layout-${pathname}`)!);
+						await expect(page).toHaveTitle(
+							`${prefix}${translate(label)} - ${translate(fallback)} | Custom name`
+						);
+					}
 				}
 			}
 		}

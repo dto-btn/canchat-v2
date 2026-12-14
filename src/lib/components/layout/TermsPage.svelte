@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { getI18n } from '$lib/utils/context';
 	import { goto } from '$app/navigation';
 	import { acceptTerms, getTermsStatus } from '$lib/apis/terms';
 	import {
@@ -13,9 +12,21 @@
 	import { WEBUI_NAME } from '$lib/stores';
 
 	import Terms from '$lib/components/layout/Terms.svelte';
-	import termsMarkdown from '$lib/i18n/locales/fr-CA/terms.md?raw';
-
-	const i18n = getI18n();
+	export let markdown: string;
+	export let alternate: { href: string; lang: 'en-GB' | 'fr-CA'; name: string };
+	export let copy: {
+		documentTitle: string;
+		title: string;
+		returnToChat: string;
+		checking: string;
+		updating: string;
+		accept: string;
+		success: string;
+		failure: string;
+		repeatedFailure: string;
+		supportLead: string;
+		supportName: string;
+	};
 
 	let accepting = false;
 	let accepted = false;
@@ -66,47 +77,38 @@
 		}
 	};
 
-	async function handleAccept() {
+	const handleAccept = async () => {
 		accepting = true;
 
 		try {
 			await runWithRetry(() => acceptTerms(getRequestToken()), TERMS_MAX_RETRY_ATTEMPTS);
 
 			acceptTermsFailureCount = 0;
-			toast.success('Conditions acceptées. Redirection vers CANChat.');
+			toast.success(copy.success);
 			await goto('/');
 		} catch (e) {
 			acceptTermsFailureCount += 1;
 
-			if (acceptTermsFailureCount >= TERMS_MAX_RETRY_ATTEMPTS) {
-				toast.error(
-					"Les tentatives répétées d'enregistrement de l'acceptation ont échoué. Veuillez patienter quelques minutes avant de réessayer."
-				);
-			} else {
-				toast.error(
-					"Échec de l'enregistrement de l'acceptation des conditions. Veuillez réessayer."
-				);
-			}
+			toast.error(
+				acceptTermsFailureCount >= TERMS_MAX_RETRY_ATTEMPTS ? copy.repeatedFailure : copy.failure
+			);
 		} finally {
 			accepting = false;
 		}
-	}
+	};
 
-	onMount(async () => {
-		await $i18n.changeLanguage('fr-CA');
-		await loadTermsStatus();
-	});
+	onMount(loadTermsStatus);
 </script>
 
 <svelte:head>
-	<title>Conditions d'utilisation | {$WEBUI_NAME}</title>
+	<title>{copy.documentTitle} | {$WEBUI_NAME}</title>
 </svelte:head>
 
 <main class="w-full h-screen max-h-[100dvh] overflow-y-auto bg-white dark:bg-gray-950">
 	<div class="max-w-5xl mx-auto px-4 py-6 text-black dark:text-white">
 		<div class="flex flex-col md:flex-row items-start md:items-center justify-between">
 			<h1 class="text-3xl font-bold mb-2 md:mb-0 md:mr-4 dark:text-white">
-				CANChat – Conditions d'utilisation
+				{copy.title}
 			</h1>
 
 			<div>
@@ -115,15 +117,17 @@
 						href="/"
 						class="px-4 py-2 mr-2 bg-purple-800 text-white rounded-md hover:bg-purple-800/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 dark:focus-visible:ring-purple-300"
 					>
-						Retour à CANChat
+						{copy.returnToChat}
 					</a>
 				{/if}
 
 				<a
-					href="/terms"
+					href={alternate.href}
+					lang={alternate.lang}
+					hreflang={alternate.lang}
 					class="px-4 py-2 bg-purple-800 text-white rounded-md hover:bg-purple-800/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 dark:focus-visible:ring-purple-300"
 				>
-					English
+					{alternate.name}
 				</a>
 			</div>
 		</div>
@@ -131,7 +135,7 @@
 		<div
 			class="mt-2 p-3 w-full rounded-lg border border-neutral-500 text-neutral-900 dark:text-neutral-100 dark:bg-gray-900 shadow"
 		>
-			<Terms markdown={termsMarkdown} />
+			<Terms {markdown} />
 		</div>
 
 		<div class="mt-3 flex justify-center">
@@ -144,9 +148,9 @@
 					class="px-4 py-2 bg-purple-800 text-white rounded-md hover:bg-purple-800/80 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 dark:focus-visible:ring-purple-300"
 				>
 					{#if checkingTermsStatus}
-						Vérification des conditions...
+						{copy.checking}
 					{:else}
-						Retour à CANChat
+						{copy.returnToChat}
 					{/if}
 				</button>
 			{:else}
@@ -162,11 +166,11 @@
 							class="px-4 py-2 bg-purple-800 text-white rounded-md hover:bg-purple-800/80 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 dark:focus-visible:ring-purple-300"
 						>
 							{#if checkingTermsStatus}
-								Vérification des conditions...
+								{copy.checking}
 							{:else if accepting}
-								Mise à jour...
+								{copy.updating}
 							{:else}
-								J'accepte les conditions
+								{copy.accept}
 							{/if}
 						</button>
 					{/if}
@@ -181,10 +185,10 @@
 								>!</span
 							>
 							<p>
-								Impossible de vérifier l'état des conditions. Veuillez contacter
+								{copy.supportLead}
 								<a
 									class="font-semibold underline underline-offset-2"
-									href={`mailto:${TERMS_SUPPORT_EMAIL}`}>l'assistance CANChat</a
+									href={`mailto:${TERMS_SUPPORT_EMAIL}`}>{copy.supportName}</a
 								>.
 							</p>
 						</div>
@@ -200,8 +204,7 @@
 								>!</span
 							>
 							<p>
-								Les tentatives répétées d'enregistrement de l'acceptation ont échoué. Veuillez
-								patienter quelques minutes avant de réessayer.
+								{copy.repeatedFailure}
 							</p>
 						</div>
 					{/if}

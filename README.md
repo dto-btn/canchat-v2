@@ -171,6 +171,14 @@ npm run dev
 
 Keep this terminal running; it's serving your frontend!
 
+Use `/en` or `/fr` to open CANChat in English or French, even on a first visit.
+The old `/terms` and `/conditions` links redirect to `/en/terms` and
+`/fr/conditions`, keeping any query parameters and fragment. Workspace and admin pages
+also use language-specific URLs (for example, `/en/workspace/models` and
+`/fr/espace-travail/modeles`). Existing unprefixed URLs remain available.
+Switching languages on workspace and admin pages keeps the current page and
+its query parameters and fragment.
+
 #### 2.4 Frontend Accessibility Tests
 
 Run the frontend unit and server-rendered component tests:
@@ -200,6 +208,13 @@ visible and usable without horizontal scrolling. Repeat with multiple models and
 chat bubbles enabled and disabled. Tables and code blocks may scroll within their
 own containers without making the page scroll horizontally.
 These focused checks do not replace a full-page accessibility audit.
+
+For a completed assistant response, use the globe (**Response language**) in the message
+actions to select English or French for screen readers, or **Same as page language** to
+inherit the page language. The globe shows EN, FR, or Auto for the current choice. The
+selection applies to the response text, not surrounding controls or citations, and is
+saved with the chat without changing its recent-chat order. Temporary chats keep it only
+for the current session.
 
 ---
 
@@ -452,6 +467,16 @@ npm run dev
 - Ouvrez votre navigateur et allez à **[http://localhost:5173](http://localhost:5173)**.
 - Vous devriez voir un message indiquant que le frontend est opérationnel et attend la connexion avec le backend.
   Gardez ce terminal ouvert : il sert votre frontend !
+
+Utilisez `/en` ou `/fr` pour ouvrir CANChat en anglais ou en français, même
+lors d'une première visite. Les anciens liens `/terms` et `/conditions`
+redirigent vers `/en/terms` et `/fr/conditions` en conservant les paramètres
+et le fragment de l'URL. Les pages
+de l'espace de travail et d'administration utilisent aussi des URL propres à
+chaque langue (par exemple, `/en/workspace/models` et
+`/fr/espace-travail/modeles`). Les anciennes URL sans préfixe restent
+accessibles. Le changement de langue dans ces pages conserve la page et ses
+paramètres ainsi que le fragment de l'URL.
 
 ---
 

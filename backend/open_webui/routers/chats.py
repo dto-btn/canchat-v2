@@ -1,6 +1,6 @@
 import logging
 import json
-from typing import Optional
+from typing import Literal, Optional
 
 from open_webui.models.chats import (
     ChatForm,
@@ -8,6 +8,7 @@ from open_webui.models.chats import (
     ChatResponse,
     Chats,
     ChatTitleIdResponse,
+    ResponseLanguageConflict,
 )
 from open_webui.models.tags import TagModel, Tags
 from open_webui.models.folders import Folders
@@ -376,6 +377,41 @@ async def get_chat_by_id(id: str, user=Depends(get_verified_user)):
 ############################
 # UpdateChatById
 ############################
+
+
+class ResponseLanguageForm(BaseModel):
+    language: Optional[Literal["en", "fr"]]
+
+
+@router.post(
+    "/{chat_id}/messages/{message_id}/response-language", response_model=ChatResponse
+)
+async def update_response_language(
+    chat_id: str,
+    message_id: str,
+    form_data: ResponseLanguageForm,
+    user=Depends(get_verified_user),
+):
+    """Set an owned assistant message's responseLanguage, or remove it with null.
+
+    Returns the updated chat without changing its updated_at. Missing chats,
+    messages, and non-assistant messages return 404; concurrent conflicts may
+    return 409 after retries.
+    """
+    try:
+        chat = Chats.update_response_language(
+            chat_id, user.id, message_id, form_data.language
+        )
+    except ResponseLanguageConflict:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Chat was modified concurrently; please retry.",
+        )
+    if chat is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=ERROR_MESSAGES.NOT_FOUND
+        )
+    return chat
 
 
 @router.post("/{id}", response_model=Optional[ChatResponse])

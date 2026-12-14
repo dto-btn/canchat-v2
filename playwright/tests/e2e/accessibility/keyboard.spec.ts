@@ -35,12 +35,16 @@ test.beforeAll(async () => {
 				resolveId(id) {
 					if (id === '$app/environment') return '\0keyboard-environment';
 					if (id === '$app/navigation') return '\0keyboard-navigation';
+					if (id === '$app/stores') return '\0keyboard-stores';
 				},
 				load(id) {
 					if (id === '\0keyboard-environment')
 						return 'export const browser = true; export const dev = false;';
 					if (id === '\0keyboard-navigation')
 						return 'export const goto = async () => {}; export const afterNavigate = () => {}; export const beforeNavigate = () => {};';
+					if (id === '\0keyboard-stores')
+						return `import { readable } from 'svelte/store';
+							export const page = readable({ url: new URL(window.location.href) });`;
 				},
 				configureServer(server) {
 					server.middlewares.use('/__keyboard', async (_request, response, next) => {
@@ -171,6 +175,11 @@ for (const locale of ['en-GB', 'fr-CA']) {
 		await expect(messages.nth(1)).toBeFocused();
 		await expect(messages.nth(1).getByText('14/11/2023 at', { exact: false })).toBeVisible();
 		await page.keyboard.press('Enter');
+		const language = messages.nth(1).getByRole('button', {
+			name: locale === 'fr-CA' ? /^Langue de la réponse:/ : /^Response language:/
+		});
+		await expect(language).toBeFocused();
+		await page.keyboard.press('ArrowRight');
 		const edit = messages.nth(1).getByRole('button', { name: t(locale, 'Edit'), exact: true });
 		await expect(edit).toBeFocused();
 		await page.keyboard.press('Enter');
@@ -178,6 +187,9 @@ for (const locale of ['en-GB', 'fr-CA']) {
 		await page.keyboard.press('Escape');
 		await expect(messages.nth(1)).toBeFocused();
 		await page.keyboard.press('Enter');
+		await expect(language).toBeFocused();
+		await page.keyboard.press('ArrowRight');
+		await expect(edit).toBeFocused();
 		await page.keyboard.press('ArrowRight');
 		const copy = messages.nth(1).locator('.copy-response-button');
 		await expect(copy).toBeFocused();

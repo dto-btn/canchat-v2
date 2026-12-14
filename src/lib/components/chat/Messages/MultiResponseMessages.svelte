@@ -215,7 +215,7 @@
 							{#if message}
 								<ResponseMessage
 									{chatId}
-									{history}
+									bind:history
 									messageId={_messageId}
 									{selectedToolIds}
 									isLastMessage={true}
