@@ -28,6 +28,9 @@
 	// which the action slot receives as `column`.
 	// eslint-disable-next-line no-undef -- T is declared by the generics attribute above
 	export let copy: T[];
+
+	// Lets the address wrap after the @ on narrow screens, not mid-word.
+	const [emailUser, emailDomain] = TERMS_SUPPORT_EMAIL.split('@');
 </script>
 
 <svelte:head>
@@ -152,10 +155,9 @@
 			{/each}
 			<a
 				href="mailto:{TERMS_SUPPORT_EMAIL}"
-				class="mt-3 inline-block break-all rounded-sm font-medium text-gray-900 underline underline-offset-2 hover:no-underline dark:text-gray-100 {focusRing}"
+				class="mt-3 inline-block break-words rounded-sm font-medium text-gray-900 underline underline-offset-2 hover:no-underline dark:text-gray-100 {focusRing}"
+				>{emailUser}@<wbr />{emailDomain}</a
 			>
-				{TERMS_SUPPORT_EMAIL}
-			</a>
 		</footer>
 	</div>
 </main>
