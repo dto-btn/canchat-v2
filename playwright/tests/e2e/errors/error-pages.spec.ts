@@ -25,8 +25,10 @@ test.describe('Service unavailable page', () => {
 		await expect(french.getByRole('status')).toHaveText(/toujours impossible/);
 
 		await page.unroute('**/api/config');
+		const configOk = page.waitForResponse((res) => res.url().endsWith('/api/config') && res.ok());
 		await english.getByRole('button', { name: 'Check again' }).click();
-		await expect(page).not.toHaveURL(/\/error$/);
+		await configOk;
+		await expect(page).toHaveURL(/\/(\?.*)?$/);
 	});
 });
 
