@@ -41,7 +41,7 @@
 								' on Mac.'
 							]
 						],
-				supportMessage: `If you email us, include error ${status} and the approximate time. No chat content is needed.`
+				supportMessage: `If you email us, include error ${status} and the approximate time. Don’t include any chat content.`
 			},
 			{
 				lang: 'fr',

@@ -35,7 +35,7 @@
 				]
 			],
 			supportMessage:
-				'If you email us, mention “Service unavailable” and the approximate time. No chat content is needed.'
+				'If you email us, mention “Service unavailable” and the approximate time. Don’t include any chat content.'
 		},
 		{
 			lang: 'fr',
