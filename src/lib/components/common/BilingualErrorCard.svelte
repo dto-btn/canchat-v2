@@ -1,6 +1,10 @@
 <script context="module" lang="ts">
+	// A key shown as a symbol carries the name screen readers should say,
+	// e.g. { glyph: '⌘', label: 'Command' }. Plain-text keys are read as written.
+	export type ErrorKey = string | { glyph: string; label: string };
+
 	// In tips, an array is a keyboard shortcut rendered as <kbd> keys.
-	export type ErrorTip = (string | string[])[];
+	export type ErrorTip = (string | ErrorKey[])[];
 
 	export type ErrorCopy = {
 		lang: string;
@@ -9,7 +13,6 @@
 		title: string;
 		message: string;
 		tipsSummary: string;
-		commandKey: string;
 		tips: ErrorTip[];
 		supportMessage: string;
 	};
@@ -120,12 +123,12 @@
 													<kbd
 														class="rounded-md border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-sans text-xs font-semibold text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
 													>
-														{#if key === '⌘'}
-															<span aria-hidden="true">⌘</span><span class="sr-only"
-																>{column.commandKey}</span
-															>
-														{:else}
+														{#if typeof key === 'string'}
 															{key}
+														{:else}
+															<span aria-hidden="true">{key.glyph}</span><span class="sr-only"
+																>{key.label}</span
+															>
 														{/if}
 													</kbd>
 												{/each}

@@ -25,7 +25,6 @@
 					: 'The problem may be temporary. Try refreshing the page.',
 				action: notFound ? 'Go to the home page' : 'Refresh page',
 				tipsSummary: 'Still seeing this message?',
-				commandKey: 'Command',
 				tips: notFound
 					? [
 							['Check the web address for typos.'],
@@ -37,7 +36,7 @@
 								'In Edge or Chrome, you can refresh without using the cache: press ',
 								['Ctrl', 'Shift', 'R'],
 								' on Windows or ',
-								['⌘', 'Shift', 'R'],
+								[{ glyph: '⌘', label: 'Command' }, 'Shift', 'R'],
 								' on Mac.'
 							]
 						],
@@ -55,7 +54,6 @@
 					: 'Le problème est peut-être temporaire. Essayez d’actualiser la page.',
 				action: notFound ? 'Aller à la page d’accueil' : 'Actualiser la page',
 				tipsSummary: 'Ce message s’affiche toujours?',
-				commandKey: 'Commande',
 				tips: notFound
 					? [
 							['Vérifiez que l’adresse Web ne contient pas de fautes de frappe.'],
@@ -67,7 +65,7 @@
 								'Dans Edge ou Chrome, vous pouvez actualiser la page sans utiliser le cache\u00a0: appuyez sur ',
 								['Ctrl', 'Maj', 'R'],
 								' sous Windows ou sur ',
-								['⌘', 'Maj', 'R'],
+								[{ glyph: '⌘', label: 'Commande' }, 'Maj', 'R'],
 								' sur Mac.'
 							]
 						],

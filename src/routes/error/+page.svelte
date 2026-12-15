@@ -22,7 +22,6 @@
 			checking: 'Checking…',
 			stillUnavailable: 'We still can’t connect. Wait a minute, then try again.',
 			tipsSummary: 'Still seeing this message?',
-			commandKey: 'Command',
 			tips: [
 				['Make sure your device is connected to the internet.'],
 				['Wait a minute, then select “Check again”.'],
@@ -30,7 +29,7 @@
 					'In Edge or Chrome, you can refresh without using the cache: press ',
 					['Ctrl', 'Shift', 'R'],
 					' on Windows or ',
-					['⌘', 'Shift', 'R'],
+					[{ glyph: '⌘', label: 'Command' }, 'Shift', 'R'],
 					' on Mac.'
 				]
 			],
@@ -49,7 +48,6 @@
 			stillUnavailable:
 				'La connexion est toujours impossible. Attendez une minute, puis réessayez.',
 			tipsSummary: 'Ce message s’affiche toujours?',
-			commandKey: 'Commande',
 			tips: [
 				['Assurez-vous que votre appareil est connecté à Internet.'],
 				['Attendez une minute, puis sélectionnez «\u00a0Vérifier à nouveau\u00a0».'],
@@ -57,7 +55,7 @@
 					'Dans Edge ou Chrome, vous pouvez actualiser la page sans utiliser le cache\u00a0: appuyez sur ',
 					['Ctrl', 'Maj', 'R'],
 					' sous Windows ou sur ',
-					['⌘', 'Maj', 'R'],
+					[{ glyph: '⌘', label: 'Commande' }, 'Maj', 'R'],
 					' sur Mac.'
 				]
 			],
