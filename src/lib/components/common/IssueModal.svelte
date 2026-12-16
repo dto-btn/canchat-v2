@@ -3,10 +3,11 @@
 
 	import { onMount } from 'svelte';
 	import Modal from './Modal.svelte';
-	import { user } from '$lib/stores';
 	import { createIssue } from '$lib/apis/issues';
+	import { getSupportEmailErrorMessage, SupportEmailError } from '$lib/apis/email/errors';
 	import { toast } from 'svelte-sonner';
 	import { getRequestToken } from '$lib/services/auth';
+	import { SUPPORT_IMAGE_TYPES } from '$lib/utils/support-attachments';
 
 	export let show = false;
 
@@ -45,13 +46,12 @@
 			return;
 		}
 
-		// Validate file types
 		if (input.files) {
 			const invalidFiles = Array.from(input.files).filter(
-				(file) => !file.type.startsWith('image/')
+				(file) => !SUPPORT_IMAGE_TYPES.includes(file.type)
 			);
 			if (invalidFiles.length > 0) {
-				fileError = $i18n.t('Only image files are allowed.');
+				fileError = $i18n.t('Only PNG, JPEG, GIF, and WebP images are allowed.');
 				input.value = '';
 				files = null;
 				return;
@@ -83,18 +83,33 @@
 			loading = true;
 			error = '';
 
-			await createIssue(getRequestToken(), {
-				email: $user?.email || '',
+			const response = await createIssue(getRequestToken(), {
 				description,
 				stepsToReproduce,
 				files
 			});
 
-			toast.success($i18n.t('Thank you! Your issue has been submitted successfully.'));
+			if (response.omittedAttachments?.length) {
+				toast.warning(
+					$i18n.t(
+						'Your report was submitted, but these attachments were too large and were not sent: {{files}}',
+						{
+							files: response.omittedAttachments.join(', ')
+						}
+					),
+					{ duration: Infinity, important: true, cancel: { label: $i18n.t('Close') } }
+				);
+			} else {
+				toast.success($i18n.t('Thank you! Your issue has been submitted successfully.'));
+			}
 			closeModal();
 		} catch (err) {
 			console.error(err);
-			toast.error($i18n.t('Failed to submit issue. Please try again later.'));
+			const message =
+				getSupportEmailErrorMessage(err, $i18n) ??
+				$i18n.t('Failed to submit issue. Please try again later.');
+			if (err instanceof SupportEmailError && err.status === 400) fileError = message;
+			toast.error(message);
 		} finally {
 			loading = false;
 		}
@@ -157,6 +172,7 @@
 						id="description"
 						bind:value={description}
 						rows="4"
+						maxlength={20000}
 						required
 						placeholder={$i18n.t('Please describe what happened')}
 						class="w-full resize-none rounded-lg py-2 px-4 text-sm bg-gray-100 dark:text-gray-300 dark:bg-gray-850 border border-gray-200 dark:border-gray-700 outline-none"
@@ -171,6 +187,7 @@
 						id="stepsToReproduce"
 						bind:value={stepsToReproduce}
 						rows="4"
+						maxlength={20000}
 						required
 						placeholder={$i18n.t('Please list the steps to reproduce this issue')}
 						class="w-full resize-none rounded-lg py-2 px-4 text-sm bg-gray-100 dark:text-gray-300 dark:bg-gray-850 border border-gray-200 dark:border-gray-700 outline-none"
@@ -189,7 +206,7 @@
 							aria-describedby={fileError ? 'issue-files-error' : undefined}
 							on:change={handleFileChange}
 							multiple
-							accept="image/*"
+							accept={SUPPORT_IMAGE_TYPES.join(',')}
 							aria-label={$i18n.t('Choose files to upload')}
 							class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
 						/>

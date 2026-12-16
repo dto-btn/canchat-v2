@@ -1,16 +1,19 @@
 import { WEBUI_API_BASE_URL } from '$lib/constants';
+import { SupportEmailError } from '$lib/apis/email/errors';
+import type { SupportEmailResponse } from '$lib/apis/email';
 
 type IssueItem = {
-	email: string;
 	description: string;
 	stepsToReproduce: string;
 	files?: null | FileList;
 };
 
-export const createIssue = async (token: string, issue: IssueItem) => {
+export const createIssue = async (
+	token: string,
+	issue: IssueItem
+): Promise<SupportEmailResponse> => {
 	const formData = new FormData();
 
-	formData.append('email', issue.email);
 	formData.append('description', issue.description);
 	formData.append('stepsToReproduce', issue.stepsToReproduce);
 
@@ -20,22 +23,16 @@ export const createIssue = async (token: string, issue: IssueItem) => {
 		});
 	}
 
-	return await fetch(`${WEBUI_API_BASE_URL}/jira/bug`, {
+	const res = await fetch(`${WEBUI_API_BASE_URL}/email/issue`, {
 		method: 'POST',
 		headers: {
 			Accept: 'application/json',
 			authorization: `Bearer ${token}`
 		},
 		body: formData
-	})
-		.then(async (res) => {
-			if (!res.ok) {
-				const error = await res.json();
-				throw new Error(error.detail || 'Failed to create issue');
-			}
-			return res.json();
-		})
-		.catch((err) => {
-			throw new Error(err.message || 'An unexpected error occurred');
-		});
+	});
+	if (!res.ok) {
+		throw new SupportEmailError(res.status);
+	}
+	return res.json();
 };

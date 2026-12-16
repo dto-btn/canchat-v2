@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { getI18n } from '$lib/utils/context';
 
-	import { WEBUI_BASE_URL } from '$lib/constants';
 	import { marked } from 'marked';
 
 	import { config, user, models as _models, temporaryChatEnabled } from '$lib/stores';
@@ -10,6 +9,7 @@
 	import { fade } from 'svelte/transition';
 
 	import Suggestions from './Suggestions.svelte';
+	import ModelAvatar from './ModelAvatar.svelte';
 	import { sanitizeResponseContent } from '$lib/utils';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import EyeSlash from '$lib/components/icons/EyeSlash.svelte';
@@ -40,31 +40,25 @@
 		<div class="flex justify-start">
 			<div class="flex -space-x-4 mb-0.5" in:fade={{ duration: 200 }}>
 				{#each models as model, modelIdx}
-					<button
-						on:click={() => {
-							selectedModelIdx = modelIdx;
-						}}
+					{@const imageUrl = model?.info?.meta?.profile_image_url}
+					<Tooltip
+						content={marked.parse(
+							sanitizeResponseContent(models[selectedModelIdx]?.info?.meta?.description ?? '')
+						)}
+						placement="right"
 					>
-						<Tooltip
-							content={marked.parse(
-								sanitizeResponseContent(models[selectedModelIdx]?.info?.meta?.description ?? '')
-							)}
-							placement="right"
-						>
-							<img
-								crossorigin="anonymous"
-								src={model?.info?.meta?.profile_image_url ??
-									($i18n.language === 'dg-DG'
-										? `/doge.png`
-										: `${WEBUI_BASE_URL}/static/favicon.png`)}
-								class=" size-[2.7rem] rounded-full border-[1px] border-gray-200 dark:border-none"
-								alt={$i18n.t('Select {{model}}', {
-									model: model?.name || modelIds[modelIdx]
-								})}
-								draggable="false"
-							/>
-						</Tooltip>
-					</button>
+						{#if models.length > 1}
+							<button type="button" on:click={() => (selectedModelIdx = modelIdx)}>
+								<ModelAvatar
+									{imageUrl}
+									className="size-[2.7rem]"
+									alt={$i18n.t('Select {{model}}', { model: model?.name || modelIds[modelIdx] })}
+								/>
+							</button>
+						{:else}
+							<ModelAvatar {imageUrl} className="size-[2.7rem]" />
+						{/if}
+					</Tooltip>
 				{/each}
 			</div>
 		</div>

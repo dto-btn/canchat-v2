@@ -58,6 +58,9 @@ Want to learn more about CANChat's features? Check out our [documentation](https
 
 - Press **Alt+Up** (**Option+Up** on macOS) in the message composer to jump to the active message. **Shift+Tab** follows the normal focus order. Use **Up/Down** to move between messages, or **Home/End** for the first/last loaded message. Focusing a message reveals its timestamp and actions.
 - Press **Enter** on a message to focus its actions. Use the **arrow keys** to choose an action and **Enter/Space** to activate it. **Escape** returns to the message; **Tab/Shift+Tab** lets you leave the message area.
+- In a response code block, press **Enter** to edit the code and **Escape** to return to the block. If an autocomplete menu is open, Escape closes it first. The block's Copy, Run and Save buttons remain in the normal tab order.
+- If the focused control shows a tooltip, **Escape** dismisses it without moving focus. Press Escape again to close an enclosing menu or return from a message action. A tooltip opened by hovering elsewhere does not intercept Escape.
+- Message actions are labelled toolbars with screen-reader navigation instructions. If Narrator intercepts the arrow keys, turn scan mode off with **Narrator+Spacebar** before using the application's arrow navigation.
 - In a chat's **Chat Menu**, choose **Move to folder** to select an existing folder, remove the chat from its folder, or create a new destination folder without dragging. Choose **Tags** to manage tags.
 - Use **Tab** within the model selector to reach the **Temporary Chat** switch. **Escape** closes the selector and returns focus to its button.
 - Folder and Chat Controls expansion buttons support **Enter/Space**. Sidebar folders also support **Right/Left** to expand/collapse. On large screens (1024px and wider), the Chat Controls side panel is non-modal and does not trap keyboard focus. On smaller screens, and when zoomed in, it opens as a modal drawer that keeps focus inside until you close it.
@@ -168,6 +171,14 @@ npm run dev
 
 Keep this terminal running; it's serving your frontend!
 
+Use `/en` or `/fr` to open CANChat in English or French, even on a first visit.
+The old `/terms` and `/conditions` links redirect to `/en/terms` and
+`/fr/conditions`, keeping any query parameters and fragment. Workspace and admin pages
+also use language-specific URLs (for example, `/en/workspace/models` and
+`/fr/espace-travail/modeles`). Existing unprefixed URLs remain available.
+Switching languages on workspace and admin pages keeps the current page and
+its query parameters and fragment.
+
 #### 2.4 Frontend Accessibility Tests
 
 Run the frontend unit and server-rendered component tests:
@@ -181,8 +192,10 @@ Run the standalone accessibility browser tests (no backend or signed-in session 
 ```bash
 npx playwright install chromium
 npx playwright test playwright/tests/e2e/accessibility --project=chromium-en --no-deps --reporter=list
+npx playwright test --project=a11y-components --reporter=list
 ```
 
+The component project covers message headings and page titles in both languages without a backend.
 The frontend CI workflow runs both suites. Browser coverage includes rendered navigation
 structure, image alternatives, accessible button names, permitted ARIA attributes,
 non-nested shared controls in English and French, shared text/placeholder contrast, keyboard focus indicators,
@@ -195,6 +208,13 @@ visible and usable without horizontal scrolling. Repeat with multiple models and
 chat bubbles enabled and disabled. Tables and code blocks may scroll within their
 own containers without making the page scroll horizontally.
 These focused checks do not replace a full-page accessibility audit.
+
+For a completed assistant response, use the globe (**Response language**) in the message
+actions to select English or French for screen readers, or **Same as page language** to
+inherit the page language. The globe shows EN, FR, or Auto for the current choice. The
+selection applies to the response text, not surrounding controls or citations, and is
+saved with the chat without changing its recent-chat order. Temporary chats keep it only
+for the current session.
 
 ---
 
@@ -345,6 +365,9 @@ If you have any questions, suggestions, or need assistance, please see our
 
 - Appuyez sur **Maj+Tab** dans le champ de message pour revenir au message actif. Utilisez les **flèches haut/bas** pour parcourir les messages, ou **Début/Fin** pour atteindre le premier/dernier message chargé. Le focus révèle l'horodatage et les actions du message.
 - Appuyez sur **Entrée** sur un message pour accéder à ses actions. Utilisez les **flèches** pour choisir une action et **Entrée/Espace** pour l'activer. **Échap** revient au message; **Tab/Maj+Tab** permet de quitter la zone.
+- Dans un bloc de code, appuyez sur **Entrée** pour modifier le code et sur **Échap** pour revenir au bloc. Si un menu de saisie automatique est ouvert, Échap le ferme d'abord. Les boutons Copier, Exécuter et Enregistrer restent accessibles avec la touche Tab.
+- Si le contrôle qui a le focus affiche une infobulle, **Échap** la ferme sans déplacer le focus. Appuyez de nouveau sur Échap pour fermer le menu ou revenir au message. Une infobulle affichée au survol d'un autre élément n'intercepte pas Échap.
+- Les actions des messages sont des barres d'outils nommées avec des instructions pour les lecteurs d'écran. Si le Narrateur intercepte les flèches, désactivez le mode balayage avec **Narrateur+Espace** avant d'utiliser les flèches dans l'application.
 - Dans le **Menu du chat**, choisissez **Déplacer vers un dossier** pour sélectionner un dossier existant, retirer le chat de son dossier ou créer un dossier de destination sans glisser-déposer. Choisissez **Tags** pour gérer les étiquettes.
 - Utilisez **Tab** dans le sélecteur de modèle pour atteindre le bouton **Chat temporaire**. **Échap** ferme le sélecteur et ramène le focus à son bouton.
 - Les boutons des dossiers et des contrôles du chat prennent en charge **Entrée/Espace**. Les dossiers de la barre latérale prennent aussi en charge les **flèches droite/gauche** pour développer/réduire leur contenu. Le panneau non modal des contrôles du chat ne piège pas le focus.
@@ -444,6 +467,16 @@ npm run dev
 - Ouvrez votre navigateur et allez à **[http://localhost:5173](http://localhost:5173)**.
 - Vous devriez voir un message indiquant que le frontend est opérationnel et attend la connexion avec le backend.
   Gardez ce terminal ouvert : il sert votre frontend !
+
+Utilisez `/en` ou `/fr` pour ouvrir CANChat en anglais ou en français, même
+lors d'une première visite. Les anciens liens `/terms` et `/conditions`
+redirigent vers `/en/terms` et `/fr/conditions` en conservant les paramètres
+et le fragment de l'URL. Les pages
+de l'espace de travail et d'administration utilisent aussi des URL propres à
+chaque langue (par exemple, `/en/workspace/models` et
+`/fr/espace-travail/modeles`). Les anciennes URL sans préfixe restent
+accessibles. Le changement de langue dans ces pages conserve la page et ses
+paramètres ainsi que le fragment de l'URL.
 
 ---
 

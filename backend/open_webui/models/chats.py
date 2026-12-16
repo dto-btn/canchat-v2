@@ -1,7 +1,8 @@
 import time
 import uuid
 import logging
-from typing import Optional
+import json
+from typing import Literal, Optional
 
 from open_webui.env import SRC_LOG_LEVELS
 from open_webui.internal.db import get_db
@@ -10,7 +11,7 @@ from open_webui.models.tags import TagModel, Tags
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import BigInteger, Boolean, Column, String, Text, JSON
-from sqlalchemy import or_, and_, text
+from sqlalchemy import or_, and_, cast, text
 
 log = logging.getLogger(__name__)
 log.setLevel(SRC_LOG_LEVELS["MODELS"])
@@ -80,6 +81,10 @@ class ChatTitleMessagesForm(BaseModel):
 
 class ChatTitleForm(BaseModel):
     title: str
+
+
+class ResponseLanguageConflict(Exception):
+    pass
 
 
 class ChatResponse(BaseModel):
@@ -170,6 +175,67 @@ class ChatTable:
                 return ChatModel.model_validate(chat_item)
         except Exception:
             return None
+
+    def update_response_language(
+        self,
+        id: str,
+        user_id: str,
+        message_id: str,
+        language: Optional[Literal["en", "fr"]],
+    ) -> Optional[ChatModel]:
+        for _ in range(3):
+            with get_db() as db:
+                original = (
+                    db.query(cast(Chat.chat, Text))
+                    .filter(Chat.id == id, Chat.user_id == user_id)
+                    .scalar()
+                )
+                if original is None:
+                    return None
+
+                chat = json.loads(original)
+                history = chat.get("history") if isinstance(chat, dict) else None
+                messages = (
+                    history.get("messages") if isinstance(history, dict) else None
+                )
+                message = (
+                    messages.get(message_id) if isinstance(messages, dict) else None
+                )
+                if not isinstance(message, dict) or message.get("role") != "assistant":
+                    return None
+
+                def set_language(target):
+                    if language is None:
+                        target.pop("responseLanguage", None)
+                    else:
+                        target["responseLanguage"] = language
+
+                set_language(message)
+                chat_messages = chat.get("messages")
+                if isinstance(chat_messages, list):
+                    for item in chat_messages:
+                        if isinstance(item, dict) and item.get("id") == message_id:
+                            set_language(item)
+
+                # Compare the exact stored JSON so a concurrent write is retried
+                # instead of replacing its changes with a stale snapshot.
+                updated = (
+                    db.query(Chat)
+                    .filter(
+                        Chat.id == id,
+                        Chat.user_id == user_id,
+                        cast(Chat.chat, Text) == original,
+                    )
+                    .update({Chat.chat: chat}, synchronize_session=False)
+                )
+                if updated:
+                    chat_item = db.get(Chat, id)
+                    result = ChatModel.model_validate(chat_item)
+                    db.commit()
+                    return result
+                db.rollback()
+
+        raise ResponseLanguageConflict()
 
     def update_chat_title_by_id(self, id: str, title: str) -> Optional[ChatModel]:
         chat = self.get_chat_by_id(id)

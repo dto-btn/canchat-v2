@@ -1,5 +1,60 @@
 import { describe, it, expect } from 'vitest';
-import { processResponseContent } from './index';
+import { getMessageHeadingPreview, processResponseContent } from './index';
+
+describe('getMessageHeadingPreview', () => {
+	it('uses the visible answer rather than collapsed reasoning and Markdown markers', () => {
+		const content =
+			'<details type="reasoning" done="true">\n<summary>Thought process</summary>\n> private reasoning\n</details>\n## Answer\n**Hello** [world](https://example.com)';
+		expect(getMessageHeadingPreview(content)).toBe('Answer Hello world');
+	});
+
+	it('preserves hyphens and underscores in ordinary text', () => {
+		expect(getMessageHeadingPreview("Qu'est-ce que c'est?")).toBe("Qu'est-ce que c'est?");
+		expect(getMessageHeadingPreview('COVID-19 2026-12-01 snake_case_name')).toBe(
+			'COVID-19 2026-12-01 snake_case_name'
+		);
+	});
+
+	it('does not expose incomplete reasoning while streaming', () => {
+		expect(getMessageHeadingPreview('<details type="reasoning" done="false">\nsecret')).toBe('');
+	});
+
+	it.each(['tool_calls', 'code_interpreter'])('excludes %s details from previews', (type) => {
+		expect(
+			getMessageHeadingPreview(
+				`Before<details type="${type}" done="true"><summary>Tool Executed</summary>hidden</details>Result`
+			)
+		).toBe('Before Result');
+		expect(getMessageHeadingPreview(`Answer<details type="${type}" done="false">hidden`)).toBe(
+			'Answer'
+		);
+	});
+
+	it('excludes open and untyped details and separates remaining HTML text', () => {
+		expect(
+			getMessageHeadingPreview(
+				'<details open><summary>Extra</summary>hidden</details><p>Hello</p><p>world</p>'
+			)
+		).toBe('Hello world');
+	});
+
+	it('limits the preview to 100 characters', () => {
+		expect(getMessageHeadingPreview('a'.repeat(120))).toHaveLength(100);
+		expect(getMessageHeadingPreview('a'.repeat(99) + '😀b')).toBe('a'.repeat(99) + '😀');
+		expect(getMessageHeadingPreview('😀'.repeat(101))).toBe('😀'.repeat(100));
+	});
+
+	it('skips long or incomplete code blocks before building the preview', () => {
+		expect(getMessageHeadingPreview('```python\n' + 'x'.repeat(1500) + '\n```\n**Answer**')).toBe(
+			'Answer'
+		);
+		expect(getMessageHeadingPreview('Before\n```python\nunfinished')).toBe('Before');
+	});
+
+	it('does not split an emoji at the input boundary', () => {
+		expect(getMessageHeadingPreview('<p>' + ' '.repeat(996) + '😀')).toBe('😀');
+	});
+});
 
 describe('processResponseContent — undelimited TeX wrapping', () => {
 	// The exact failing case from the user report
