@@ -54,6 +54,7 @@
 	let chat: any = null;
 
 	let mouseOver = false;
+	let focusWithin = false;
 	let draggable = false;
 	let buttonID = '';
 
@@ -152,7 +153,6 @@
 	const focusEdit = async (node: HTMLInputElement) => {
 		node.focus();
 	};
-	const getElementTarget = (event: Event) => event.target as HTMLElement;
 
 	let itemElement: any;
 
@@ -289,105 +289,65 @@
 				]
 			}}
 		>
-			<a
-				class=" w-full flex justify-between rounded-lg px-[11px] py-[6px]
+			<!-- svelte-ignore a11y-no-static-element-interactions -->
+			<div
+				class="group relative w-full flex justify-between rounded-lg px-[11px] py-[6px]
 				{isCurrentChat
 					? 'bg-gray-200 dark:bg-gray-900 border-2 border-gray-400 dark:border-gray-500'
 					: selected
 						? 'bg-gray-100 dark:bg-gray-800'
 						: 'group-hover:bg-gray-100 dark:group-hover:bg-gray-950'} whitespace-nowrap text-ellipsis"
-				href="/c/{id}"
-				on:click={(e) => {
-					// Check if the click was on the checkbox area, bulk actions, or chat menu
-					const target = e.target;
-					const elementTarget = getElementTarget(e);
-					const clickedCheckbox = elementTarget.closest('.checkbox-area');
-					const clickedBulkAction = elementTarget.closest('button[title]');
-					const clickedDropdown = elementTarget.closest('[data-dropdown-trigger]');
-
-					if (clickedDropdown) {
-						// Dropdown/menu clicked - do nothing, let it handle its own logic
-						e.preventDefault();
-						return;
-					} else if (clickedBulkAction) {
-						// Bulk action buttons handle their own clicks
-						return;
-					} else if (clickedCheckbox) {
-						// Clicked on checkbox - toggle selection
-						e.preventDefault();
-						if (selected) {
-							dispatch('unselect');
-						} else {
-							dispatch('select');
-						}
-					} else {
-						// Normal navigation
-						dispatch('navigate');
-						if ($mobile) {
-							showSidebar.set(false);
-						}
-					}
-				}}
-				on:dblclick={() => {
-					chatTitle = title;
-					confirmEdit = true;
-				}}
 				on:mouseenter={(e) => {
 					mouseOver = true;
 				}}
 				on:mouseleave={(e) => {
 					mouseOver = false;
 				}}
-				on:focus={(e) => {}}
-				draggable="false"
+				on:focusin={() => {
+					focusWithin = true;
+				}}
+				on:focusout={(e) => {
+					focusWithin =
+						e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget);
+				}}
 			>
 				<div class=" flex self-center flex-1 w-full">
-					{#if inSelectionMode || mouseOver}
-						<!-- Show checkbox when in selection mode or on hover -->
-						<div
-							class="checkbox-area mr-2 flex items-center cursor-pointer p-1 -m-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700"
-							on:click|stopPropagation|preventDefault={() => {
-								if (selected) {
-									dispatch('unselect');
-								} else {
-									dispatch('select');
-								}
-							}}
-							on:keydown={(e) => {
-								if (e.key === 'Enter' || e.key === ' ') {
-									e.stopPropagation();
-									e.preventDefault();
-									if (selected) {
-										dispatch('unselect');
-									} else {
-										dispatch('select');
-									}
-								}
-							}}
-							role="button"
-							tabindex="0"
-							aria-label={selected ? 'Unselect' : 'Select'}
-						>
-							{#if selected}
-								<!-- Selected checkbox -->
-								<svg
-									xmlns="http://www.w3.org/2000/svg"
-									class="w-4 h-4 text-gray-700 dark:text-gray-300"
-									viewBox="0 0 20 20"
-									fill="currentColor"
-								>
-									<path
-										fill-rule="evenodd"
-										d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-										clip-rule="evenodd"
-									/>
-								</svg>
-							{:else}
-								<!-- Empty checkbox -->
-								<div class="w-4 h-4 border-2 border-gray-300 dark:border-gray-600 rounded"></div>
-							{/if}
-						</div>
-					{:else if isCurrentChat}
+					<button
+						class="checkbox-area relative z-10 mr-2 flex items-center cursor-pointer p-1 -m-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto {inSelectionMode
+							? 'opacity-100 pointer-events-auto'
+							: ''}"
+						type="button"
+						on:click|stopPropagation|preventDefault={() => {
+							if (selected) {
+								dispatch('unselect');
+							} else {
+								dispatch('select');
+							}
+						}}
+						role="checkbox"
+						aria-checked={selected}
+						aria-label={$i18n.t('Select chat {{title}}', { title })}
+					>
+						{#if selected}
+							<!-- Selected checkbox -->
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								class="w-4 h-4 text-gray-700 dark:text-gray-300"
+								viewBox="0 0 20 20"
+								fill="currentColor"
+							>
+								<path
+									fill-rule="evenodd"
+									d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+									clip-rule="evenodd"
+								/>
+							</svg>
+						{:else}
+							<!-- Empty checkbox -->
+							<div class="w-4 h-4 border-2 border-gray-300 dark:border-gray-600 rounded"></div>
+						{/if}
+					</button>
+					{#if isCurrentChat && !(inSelectionMode || mouseOver || focusWithin)}
 						<!-- Current chat indicator -->
 						<div class="mr-2 flex items-center">
 							<svg
@@ -404,11 +364,26 @@
 							</svg>
 						</div>
 					{/if}
-					<div class=" text-left self-center overflow-hidden w-full h-[20px]">
+					<a
+						class="text-left self-center overflow-hidden w-full min-h-[24px] after:absolute after:inset-0 after:content-['']"
+						href="/c/{id}"
+						aria-current={isCurrentChat ? 'page' : undefined}
+						draggable="false"
+						on:click={() => {
+							dispatch('navigate');
+							if ($mobile) {
+								showSidebar.set(false);
+							}
+						}}
+						on:dblclick={() => {
+							chatTitle = title;
+							confirmEdit = true;
+						}}
+					>
 						<span class="truncate">{title}</span>
-					</div>
+					</a>
 				</div>
-			</a>
+			</div>
 		</Tooltip>
 	{/if}
 
@@ -518,6 +493,7 @@
 				{#if id === $chatId}
 					<!-- Shortcut support using "delete-chat-button" id -->
 					<button
+						aria-label={$i18n.t('Delete Chat')}
 						id="delete-chat-button"
 						class="hidden"
 						on:click={() => {

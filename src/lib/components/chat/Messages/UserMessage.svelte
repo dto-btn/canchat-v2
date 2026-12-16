@@ -7,7 +7,11 @@
 
 	import { ariaMessage, models, settings } from '$lib/stores';
 	import { user as _user } from '$lib/stores';
-	import { copyToClipboard as _copyToClipboard, formatDate } from '$lib/utils';
+	import {
+		copyToClipboard as _copyToClipboard,
+		formatDate,
+		getMessageHeadingPreview
+	} from '$lib/utils';
 
 	import Name from './Name.svelte';
 	import ProfileImage from './ProfileImage.svelte';
@@ -47,6 +51,12 @@
 			message = JSON.parse(JSON.stringify(history.messages[messageId]));
 		}
 	}
+	$: authorLabel = message.user
+		? $i18n.t('You')
+		: $settings.showUsername || $_user?.name !== user?.name
+			? (user?.name ?? $i18n.t('You'))
+			: $i18n.t('You');
+	$: authorName = message.user ? `${authorLabel} ${message.user}` : authorLabel;
 
 	const copyToClipboard = async (text: any) => {
 		const res = await _copyToClipboard(text);
@@ -92,6 +102,10 @@
 </script>
 
 <div class=" flex w-full user-message" id="message-{message.id}">
+	<h2 class="sr-only">
+		{authorName}:
+		{typeof message.content === 'string' ? getMessageHeadingPreview(message.content) : ''}
+	</h2>
 	{#if !($settings?.chatBubble ?? true)}
 		<div class="flex-shrink-0 mr-3">
 			<ProfileImage
@@ -107,13 +121,9 @@
 		{#if !($settings?.chatBubble ?? true)}
 			<div>
 				<Name>
+					{authorLabel}
 					{#if message.user}
-						{$i18n.t('You')}
-						<span class=" text-gray-500 text-sm font-medium">{message?.user ?? ''}</span>
-					{:else if $settings.showUsername || $_user.name !== user.name}
-						{user.name}
-					{:else}
-						{$i18n.t('You')}
+						<span class=" text-gray-500 text-sm font-medium">{message.user}</span>
 					{/if}
 
 					{#if message.timestamp}
@@ -227,21 +237,30 @@
 								: ' w-full'}"
 						>
 							{#if message.content}
-								<Markdown id={message.id} content={message.content} />
+								<Markdown id={message.id} content={message.content} inChatMessage />
 							{/if}
 						</div>
 					</div>
 
 					<div
 						data-message-actions
+						role="toolbar"
+						aria-label={$i18n.t('Message actions')}
+						aria-describedby={`user-actions-help-${message.id}`}
 						class=" flex {($settings?.chatBubble ?? true)
 							? 'justify-end'
 							: ''}  text-gray-600 dark:text-gray-500"
 					>
+						<span id={`user-actions-help-${message.id}`} hidden>
+							{$i18n.t(
+								'Use Left and Right arrow keys to move between actions. Press Enter or Space to activate an action. Escape dismisses an open tooltip first; press Escape again to return to the message.'
+							)}
+						</span>
 						{#if !($settings?.chatBubble ?? true)}
 							{#if siblings.length > 1}
 								<div class="flex self-center">
 									<button
+										aria-label={$i18n.t('Previous Response')}
 										class="self-center p-1 hover:bg-black/5 dark:hover:bg-white/5 dark:hover:text-white hover:text-black rounded-md transition"
 										on:click={() => {
 											showPreviousMessage(message);
@@ -268,6 +287,7 @@
 									</div>
 
 									<button
+										aria-label={$i18n.t('Next Response')}
 										class="self-center p-1 hover:bg-black/5 dark:hover:bg-white/5 dark:hover:text-white hover:text-black rounded-md transition"
 										on:click={() => {
 											showNextMessage(message);

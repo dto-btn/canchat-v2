@@ -1,18 +1,34 @@
 <script lang="ts">
 	import { getI18n } from '$lib/utils/context';
+	import { getSectionHeading } from '$lib/utils/routeHeading';
 
 	import { onMount } from 'svelte';
 	import { WEBUI_NAME, showSidebar, user } from '$lib/stores';
 	import { authBootstrapReady } from '$lib/stores/auth';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
+	import { internalRoute, localizedRoute, sectionCurrent } from '$lib/utils/localizedRoutes';
 
 	import NavbarExtras from '$lib/components/common/NavbarExtras.svelte';
 	import MenuLines from '$lib/components/icons/MenuLines.svelte';
 
 	const i18n = getI18n();
-
 	let loaded = false;
+	$: currentPath = internalRoute($page.url.pathname) ?? $page.url.pathname;
+	$: layoutTitle = $i18n.t('Workspace');
+	$: heading = getSectionHeading(
+		currentPath,
+		$i18n.t.bind($i18n),
+		{
+			models: () => $i18n.t('Models'),
+			knowledge: () => $i18n.t('Knowledge'),
+			prompts: () => $i18n.t('Prompts'),
+			tools: () => $i18n.t('Tools'),
+			metrics: () => $i18n.t('Metrics'),
+			functions: () => $i18n.t('Functions')
+		},
+		layoutTitle
+	);
 
 	const waitForAuthBootstrap = async () => {
 		if ($authBootstrapReady) {
@@ -31,9 +47,27 @@
 		});
 	};
 
-	// Check if user has metrics access based on role
-	$: hasMetricsAccess =
-		$user?.role === 'admin' || $user?.role === 'analyst' || $user?.role === 'global_analyst';
+	$: isAdmin = $user?.role === 'admin';
+	$: workspace = $user?.permissions?.workspace;
+	$: sections = [
+		{ path: '/workspace/models', label: $i18n.t('Models'), allowed: isAdmin || workspace?.models },
+		{
+			path: '/workspace/knowledge',
+			label: $i18n.t('Knowledge'),
+			allowed: isAdmin || workspace?.knowledge
+		},
+		{
+			path: '/workspace/prompts',
+			label: $i18n.t('Prompts'),
+			allowed: isAdmin || workspace?.prompts
+		},
+		{ path: '/workspace/tools', label: $i18n.t('Tools'), allowed: isAdmin || workspace?.tools },
+		{
+			path: '/workspace/metrics',
+			label: $i18n.t('Metrics'),
+			allowed: isAdmin || $user?.role === 'analyst' || $user?.role === 'global_analyst'
+		}
+	];
 
 	onMount(async () => {
 		await waitForAuthBootstrap();
@@ -43,25 +77,8 @@
 			return;
 		}
 
-		if ($user?.role !== 'admin') {
-			if ($page.url.pathname.includes('/models') && !$user?.permissions?.workspace?.models) {
-				await goto('/');
-			} else if (
-				$page.url.pathname.includes('/knowledge') &&
-				!$user?.permissions?.workspace?.knowledge
-			) {
-				await goto('/');
-			} else if (
-				$page.url.pathname.includes('/prompts') &&
-				!$user?.permissions?.workspace?.prompts
-			) {
-				await goto('/');
-			} else if ($page.url.pathname.includes('/tools') && !$user?.permissions?.workspace?.tools) {
-				await goto('/');
-			} else if ($page.url.pathname.includes('/metrics') && !hasMetricsAccess) {
-				await goto('/');
-			}
-		}
+		const section = sections.find(({ path }) => sectionCurrent(currentPath, path));
+		if (section && !section.allowed) await goto('/');
 
 		loaded = true;
 	});
@@ -69,7 +86,7 @@
 
 <svelte:head>
 	<title>
-		{$i18n.t('Workspace')} | {$WEBUI_NAME}
+		{heading === layoutTitle ? heading : `${heading} - ${layoutTitle}`} | {$WEBUI_NAME}
 	</title>
 </svelte:head>
 
@@ -79,7 +96,7 @@
 			? 'md:max-w-[calc(100%-260px)]'
 			: ''} max-w-full"
 	>
-		<nav class="px-2.5 pt-1 backdrop-blur-xl drag-region">
+		<nav aria-label={$i18n.t('Workspace')} class="px-2.5 pt-1 backdrop-blur-xl drag-region">
 			<div class="flex items-center gap-1 justify-between">
 				<!-- Left Section: Sidebar Toggle and Links -->
 				<div class="flex items-center gap-1">
@@ -103,64 +120,16 @@
 					<div
 						class="flex gap-1 scrollbar-none overflow-x-auto w-fit text-center text-sm font-medium rounded-full bg-transparent py-1 touch-auto pointer-events-auto"
 					>
-						{#if $user?.role === 'admin' || $user?.permissions?.workspace?.models}
+						{#each sections.filter((section) => section.allowed) as section (section.path)}
+							{@const current = sectionCurrent(currentPath, section.path)}
 							<a
-								class="min-w-fit rounded-full p-1.5 {$page.url.pathname.includes(
-									'/workspace/models'
-								)
-									? ''
+								aria-current={current}
+								class="min-w-fit rounded-full p-1.5 {current
+									? 'underline underline-offset-4'
 									: 'text-gray-300 dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
-								href="/workspace/models">{$i18n.t('Models')}</a
+								href={localizedRoute(section.path, $i18n.language)}>{section.label}</a
 							>
-						{/if}
-
-						{#if $user?.role === 'admin' || $user?.permissions?.workspace?.knowledge}
-							<a
-								class="min-w-fit rounded-full p-1.5 {$page.url.pathname.includes(
-									'/workspace/knowledge'
-								)
-									? ''
-									: 'text-gray-300 dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
-								href="/workspace/knowledge"
-							>
-								{$i18n.t('Knowledge')}
-							</a>
-						{/if}
-
-						{#if $user?.role === 'admin' || $user?.permissions?.workspace?.prompts}
-							<a
-								class="min-w-fit rounded-full p-1.5 {$page.url.pathname.includes(
-									'/workspace/prompts'
-								)
-									? ''
-									: 'text-gray-300 dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
-								href="/workspace/prompts">{$i18n.t('Prompts')}</a
-							>
-						{/if}
-
-						{#if $user?.role === 'admin' || $user?.permissions?.workspace?.tools}
-							<a
-								class="min-w-fit rounded-full p-1.5 {$page.url.pathname.includes('/workspace/tools')
-									? ''
-									: 'text-gray-300 dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
-								href="/workspace/tools"
-							>
-								{$i18n.t('Tools')}
-							</a>
-						{/if}
-
-						{#if hasMetricsAccess}
-							<a
-								class="min-w-fit rounded-full p-1.5 {$page.url.pathname.includes(
-									'/workspace/metrics'
-								)
-									? ''
-									: 'text-gray-300 dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
-								href="/workspace/metrics"
-							>
-								{$i18n.t('Metrics')}
-							</a>
-						{/if}
+						{/each}
 					</div>
 				</div>
 
@@ -168,8 +137,9 @@
 			</div>
 		</nav>
 
-		<div class="pb-1 px-[18px] flex-1 max-h-full overflow-y-auto" id="workspace-container">
+		<main class="pb-1 px-[18px] flex-1 max-h-full overflow-y-auto" id="workspace-container">
+			<h1 class="sr-only">{heading}</h1>
 			<slot />
-		</div>
+		</main>
 	</div>
 {/if}

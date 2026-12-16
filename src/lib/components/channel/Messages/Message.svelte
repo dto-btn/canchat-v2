@@ -33,7 +33,7 @@
 	import FaceSmile from '$lib/components/icons/FaceSmile.svelte';
 	import ReactionPicker from './Message/ReactionPicker.svelte';
 	import ChevronRight from '$lib/components/icons/ChevronRight.svelte';
-	import { formatDate } from '$lib/utils';
+	import { formatDate, getMessageHeadingPreview } from '$lib/utils';
 
 	export let message: any;
 	export let showUserProfile = true;
@@ -81,6 +81,10 @@
 			? 'max-w-full'
 			: 'max-w-5xl'} mx-auto group hover:bg-gray-300/5 dark:hover:bg-gray-700/5 transition relative"
 	>
+		<h2 class="sr-only">
+			{message.user?.name || $i18n.t('User')}:
+			{typeof message.content === 'string' ? getMessageHeadingPreview(message.content) : ''}
+		</h2>
 		{#if !edit}
 			<div
 				class=" absolute {showButtons ? '' : 'invisible group-hover:visible'} right-1 -top-2 z-10"
@@ -89,6 +93,9 @@
 					class="flex gap-1 rounded-lg bg-white dark:bg-gray-850 shadow-md p-0.5 border border-gray-100 dark:border-gray-800"
 				>
 					<ReactionPicker
+						onOpen={() => {
+							showButtons = true;
+						}}
 						onClose={() => (showButtons = false)}
 						onSubmit={(name) => {
 							showButtons = false;
@@ -96,20 +103,18 @@
 						}}
 					>
 						<Tooltip content={$i18n.t('Add Reaction')}>
-							<button
-								class="hover:bg-gray-100 dark:hover:bg-gray-800 transition rounded-lg p-1"
-								on:click={() => {
-									showButtons = true;
-								}}
+							<span
+								class="inline-flex hover:bg-gray-100 dark:hover:bg-gray-800 transition rounded-lg p-1"
 							>
 								<FaceSmile />
-							</button>
+							</span>
 						</Tooltip>
 					</ReactionPicker>
 
 					{#if !thread}
 						<Tooltip content={$i18n.t('Reply in Thread')}>
 							<button
+								aria-label={$i18n.t('Reply in Thread')}
 								class="hover:bg-gray-100 dark:hover:bg-gray-800 transition rounded-lg p-1"
 								on:click={() => {
 									onThread(message.id);
@@ -123,6 +128,7 @@
 					{#if message.user_id === $user.id || $user.role === 'admin'}
 						<Tooltip content={$i18n.t('Edit')}>
 							<button
+								aria-label={$i18n.t('Edit')}
 								class="hover:bg-gray-100 dark:hover:bg-gray-800 transition rounded-lg p-1"
 								on:click={() => {
 									edit = true;
@@ -135,6 +141,7 @@
 
 						<Tooltip content={$i18n.t('Delete')}>
 							<button
+								aria-label={$i18n.t('Delete')}
 								class="hover:bg-gray-100 dark:hover:bg-gray-800 transition rounded-lg p-1"
 								on:click={() => (showDeleteConfirmDialog = true)}
 							>
@@ -254,6 +261,7 @@
 						<Markdown
 							id={message.id}
 							content={message.content}
+							inChatMessage
 						/>{#if message.created_at !== message.updated_at}<span class="text-gray-500 text-[10px]"
 								>(edited)</span
 							>{/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getI18n } from '$lib/utils/context';
+	import { getSectionHeading } from '$lib/utils/routeHeading';
 
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -9,10 +10,29 @@
 	import MenuLines from '$lib/components/icons/MenuLines.svelte';
 	import { page } from '$app/stores';
 	import NavbarExtras from '$lib/components/common/NavbarExtras.svelte';
+	import { internalRoute, localizedRoute, sectionCurrent } from '$lib/utils/localizedRoutes';
 
 	const i18n = getI18n();
-
 	let loaded = false;
+	$: currentPath = internalRoute($page.url.pathname) ?? $page.url.pathname;
+	$: layoutTitle = $i18n.t('Admin Panel');
+	$: heading = getSectionHeading(
+		currentPath,
+		$i18n.t.bind($i18n),
+		{
+			users: () => $i18n.t('Users & Access'),
+			evaluations: () => $i18n.t('Evaluations'),
+			functions: () => $i18n.t('Functions'),
+			settings: () => $i18n.t('Settings')
+		},
+		layoutTitle
+	);
+	$: sections = [
+		{ path: '/admin/users', label: $i18n.t('Users & Access') },
+		{ path: '/admin/evaluations', label: $i18n.t('Evaluations') },
+		{ path: '/admin/functions', label: $i18n.t('Functions') },
+		{ path: '/admin/settings', label: $i18n.t('Settings') }
+	];
 
 	const waitForAuthBootstrap = async () => {
 		if ($authBootstrapReady) {
@@ -43,7 +63,7 @@
 
 <svelte:head>
 	<title>
-		{$i18n.t('Admin Panel')} | {$WEBUI_NAME}
+		{heading === layoutTitle ? heading : `${heading} - ${layoutTitle}`} | {$WEBUI_NAME}
 	</title>
 </svelte:head>
 
@@ -53,7 +73,7 @@
 			? 'md:max-w-[calc(100%-260px)]'
 			: ''} max-w-full"
 	>
-		<nav class="px-2.5 pt-1 pb-2 backdrop-blur-xl drag-region">
+		<nav aria-label={$i18n.t('Admin Panel')} class="px-2.5 pt-1 pb-2 backdrop-blur-xl drag-region">
 			<div class=" flex items-center gap-1">
 				<div class="{$showSidebar ? 'md:hidden' : ''} flex flex-none items-center self-end">
 					<button
@@ -74,33 +94,16 @@
 					<div
 						class="flex gap-1 scrollbar-none overflow-x-auto w-fit text-center text-sm font-medium rounded-full bg-transparent pt-1"
 					>
-						<a
-							class="min-w-fit rounded-full p-1.5 {['/admin/users'].includes($page.url.pathname)
-								? ''
-								: 'text-[#717171] dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
-							href="/admin/users">{$i18n.t('Users & Access')}</a
-						>
-
-						<a
-							class="min-w-fit rounded-full p-1.5 {$page.url.pathname.includes('/admin/evaluations')
-								? ''
-								: 'text-[#717171] dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
-							href="/admin/evaluations">{$i18n.t('Evaluations')}</a
-						>
-
-						<a
-							class="min-w-fit rounded-full p-1.5 {$page.url.pathname.includes('/admin/functions')
-								? ''
-								: 'text-[#717171] dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
-							href="/admin/functions">{$i18n.t('Functions')}</a
-						>
-
-						<a
-							class="min-w-fit rounded-full p-1.5 {$page.url.pathname.includes('/admin/settings')
-								? ''
-								: 'text-[#717171] dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
-							href="/admin/settings">{$i18n.t('Settings')}</a
-						>
+						{#each sections as section (section.path)}
+							{@const current = sectionCurrent(currentPath, section.path)}
+							<a
+								aria-current={current}
+								class="min-w-fit rounded-full p-1.5 {current
+									? 'underline underline-offset-4'
+									: 'text-[#717171] dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
+								href={localizedRoute(section.path, $i18n.language)}>{section.label}</a
+							>
+						{/each}
 					</div>
 				</div>
 
@@ -108,8 +111,9 @@
 			</div>
 		</nav>
 
-		<div class=" pb-1 px-[16px] flex-1 max-h-full overflow-y-auto">
+		<main class=" pb-1 px-[16px] flex-1 max-h-full overflow-y-auto">
+			<h1 class="sr-only">{heading}</h1>
 			<slot />
-		</div>
+		</main>
 	</div>
 {/if}

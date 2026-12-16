@@ -15,6 +15,7 @@
 	export let content: any;
 	export let model: any = null;
 	export let save = false;
+	export let inChatMessage = false;
 
 	export let sourceIds: any[] = [];
 	export let onSourceClick: () => void = () => {};
@@ -42,6 +43,7 @@
 		{tokens}
 		{id}
 		{save}
+		{inChatMessage}
 		{onSourceClick}
 		on:update={(e) => {
 			dispatch('update', e.detail);

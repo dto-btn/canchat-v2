@@ -4,22 +4,29 @@
 
 	import { createEventDispatcher } from 'svelte';
 	import { onMount, tick, getContext } from 'svelte';
+	import { DropdownMenu } from 'bits-ui';
 
 	const i18n = getContext<Writable<i18nType>>('i18n');
 
 	const dispatch = createEventDispatcher();
 
-	import { ariaMessage, config, models, settings, user } from '$lib/stores';
+	import { ariaMessage, config, models, settings, temporaryChatEnabled, user } from '$lib/stores';
 	import { synthesizeOpenAISpeech } from '$lib/apis/audio';
 	import { imageGenerations } from '$lib/apis/images';
 	import {
 		copyToClipboard as _copyToClipboard,
 		getMessageContentParts,
 		sanitizeResponseContent,
+		getMessageHeadingPreview,
 		createMessagesList,
 		formatDate
 	} from '$lib/utils';
 	import { WEBUI_BASE_URL } from '$lib/constants';
+	import {
+		RESPONSE_LANGUAGES,
+		normalizeResponseLanguage,
+		type ResponseLanguage
+	} from '$lib/utils/response-language';
 
 	import Name from './Name.svelte';
 	import ProfileImage from './ProfileImage.svelte';
@@ -31,6 +38,7 @@
 	import WebSearchResults from './ResponseMessage/WebSearchResults.svelte';
 	import WikipediaGroundingSources from './ResponseMessage/WikipediaGroundingSources.svelte';
 	import Sparkles from '$lib/components/icons/Sparkles.svelte';
+	import GlobeAlt from '$lib/components/icons/GlobeAlt.svelte';
 	import Error from './Error.svelte';
 	import Citations from './Citations.svelte';
 	import CodeExecutions from './CodeExecutions.svelte';
@@ -39,7 +47,7 @@
 	import type { i18n as i18nType } from 'i18next';
 	import ContentRenderer from './ContentRenderer.svelte';
 	import { createNewFeedback, getFeedbackById, updateFeedbackById } from '$lib/apis/evaluations';
-	import { getChatById } from '$lib/apis/chats';
+	import { getChatById, updateResponseLanguage } from '$lib/apis/chats';
 	import { generateTags } from '$lib/apis';
 	import ExclamationCircle from '$lib/components/icons/ExclamationCircle.svelte';
 	import LightBlub from '$lib/components/icons/LightBlub.svelte';
@@ -101,6 +109,7 @@
 		id: string;
 		model: string;
 		content: string;
+		responseLanguage?: ResponseLanguage;
 		files?: { type: string; url: string; name?: string; size?: number }[];
 		timestamp: number;
 		role: string;
@@ -189,6 +198,8 @@
 	export let readOnly = false;
 
 	let model: any = null;
+	$: headingContent = message.content ?? '';
+	$: headingPreview = getMessageHeadingPreview(headingContent);
 	$: model = $models.find((m) => m.id === message.model);
 
 	// Capture Wikipedia sources from status events
@@ -196,6 +207,44 @@
 	let edit = false;
 	let editedContent = '';
 	let editTextAreaElement: HTMLTextAreaElement;
+	let savingResponseLanguage = false;
+	let pendingLanguage: { value: ResponseLanguage | undefined } | null = null;
+	$: selectedResponseLanguage = RESPONSE_LANGUAGES.find(
+		(language) => language.code === normalizeResponseLanguage(message.responseLanguage)
+	);
+	$: responseLanguageLabel = selectedResponseLanguage?.label ?? $i18n.t('Same as page language');
+
+	const applyResponseLanguage = (language: ResponseLanguage | undefined) => {
+		history.messages[message.id] = { ...history.messages[message.id], responseLanguage: language };
+		history = history;
+	};
+
+	const setResponseLanguage = async (value: string | undefined) => {
+		const language = normalizeResponseLanguage(value);
+		let confirmed = normalizeResponseLanguage(history.messages[message.id].responseLanguage);
+		applyResponseLanguage(language);
+		if ($temporaryChatEnabled) return;
+
+		pendingLanguage = { value: language };
+		if (savingResponseLanguage) return;
+		savingResponseLanguage = true;
+		try {
+			while (pendingLanguage !== null) {
+				const next = pendingLanguage.value;
+				pendingLanguage = null;
+				try {
+					await updateResponseLanguage(getRequestToken(), chatId, message.id, next);
+					confirmed = next;
+				} catch (error) {
+					console.error('Failed to save response language:', error);
+					toast.error($i18n.t('Could not save response language. Please try again.'));
+					if (pendingLanguage === null) applyResponseLanguage(confirmed);
+				}
+			}
+		} finally {
+			savingResponseLanguage = false;
+		}
+	};
 
 	let audioParts: Record<number, HTMLAudioElement | null> = {};
 	let speaking = false;
@@ -639,6 +688,10 @@
 
 {#key message.id}
 	<div class=" flex w-full message-{message.id}" id="message-{message.id}">
+		<h2 class="sr-only">
+			{model?.name || message.model || $i18n.t('Assistant')}:
+			{headingPreview}
+		</h2>
 		<div class="flex-shrink-0 mr-3">
 			<ProfileImage
 				src={model?.info?.meta?.profile_image_url ??
@@ -914,6 +967,7 @@
 										id={message.id}
 										{history}
 										content={message.content}
+										language={normalizeResponseLanguage(message.responseLanguage)}
 										sources={message.sources}
 										floatingButtons={message?.done}
 										save={!readOnly}
@@ -959,8 +1013,65 @@
 					{#if message.done || siblings.length > 1}
 						<div
 							data-message-actions
+							role="toolbar"
+							aria-label={$i18n.t('Message actions')}
+							aria-describedby={`response-actions-help-${message.id}`}
 							class="flex flex-wrap justify-start overflow-x-auto buttons text-gray-600 dark:text-gray-500 mt-0.5"
 						>
+							<span id={`response-actions-help-${message.id}`} hidden>
+								{$i18n.t(
+									'Use Left and Right arrow keys to move between actions. Press Enter or Space to activate an action. Escape dismisses an open tooltip first; press Escape again to return to the message.'
+								)}
+							</span>
+							{#if message.done && message.content && message.error !== true && !readOnly}
+								<DropdownMenu.Root>
+									<DropdownMenu.Trigger
+										aria-label="{$i18n.t('Response language')}: {responseLanguageLabel}"
+										aria-busy={savingResponseLanguage}
+										title="{$i18n.t('Response language')}: {responseLanguageLabel}"
+										class="flex items-center gap-1 p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-white hover:text-black transition"
+									>
+										<span aria-hidden="true" class="flex items-center gap-1">
+											<GlobeAlt className="w-4 h-4" strokeWidth="2.3" />
+											<span class="text-xs font-medium">
+												{selectedResponseLanguage?.code.toUpperCase() ?? $i18n.t('Auto')}
+											</span>
+										</span>
+									</DropdownMenu.Trigger>
+									<DropdownMenu.Content
+										aria-label={$i18n.t('Response language')}
+										class="z-50 rounded-lg border border-gray-600 dark:border-gray-500 bg-white dark:bg-gray-900 p-1 text-gray-900 dark:text-gray-100 shadow-lg"
+										sideOffset={4}
+									>
+										<DropdownMenu.RadioGroup
+											value={normalizeResponseLanguage(message.responseLanguage) ?? ''}
+											onValueChange={setResponseLanguage}
+										>
+											<DropdownMenu.RadioItem
+												value=""
+												class="cursor-pointer rounded px-3 py-2 text-sm data-[highlighted]:bg-gray-100 dark:data-[highlighted]:bg-gray-700"
+											>
+												<DropdownMenu.RadioIndicator aria-hidden="true" class="mr-2"
+													>✓</DropdownMenu.RadioIndicator
+												>
+												{$i18n.t('Same as page language')}
+											</DropdownMenu.RadioItem>
+											{#each RESPONSE_LANGUAGES as language}
+												<DropdownMenu.RadioItem
+													value={language.code}
+													lang={language.code}
+													class="cursor-pointer rounded px-3 py-2 text-sm data-[highlighted]:bg-gray-100 dark:data-[highlighted]:bg-gray-700"
+												>
+													<DropdownMenu.RadioIndicator aria-hidden="true" class="mr-2"
+														>✓</DropdownMenu.RadioIndicator
+													>
+													{language.label}
+												</DropdownMenu.RadioItem>
+											{/each}
+										</DropdownMenu.RadioGroup>
+									</DropdownMenu.Content>
+								</DropdownMenu.Root>
+							{/if}
 							{#if siblings.length > 1}
 								<div class="flex self-center min-w-fit">
 									<Tooltip content={$i18n.t('Previous Response')} placement="bottom">
@@ -1239,6 +1350,7 @@
 										placement="bottom"
 									>
 										<button
+											aria-label={$i18n.t('Message statistics')}
 											class=" {isLastMessage
 												? 'visible'
 												: 'invisible group-hover:visible'} p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-white hover:text-black transition whitespace-pre-wrap"

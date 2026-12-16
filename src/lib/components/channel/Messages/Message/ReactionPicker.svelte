@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getI18n } from '$lib/utils/context';
 	import { DropdownMenu } from 'bits-ui';
 	import { flyAndScale } from '$lib/utils/transitions';
 	import emojiGroups from '$lib/emoji-groups.json';
@@ -7,9 +8,11 @@
 	import VirtualList from '@sveltejs/svelte-virtual-list';
 
 	const emojiGroupsMap = emojiGroups as Record<string, string[]>;
+	const i18n = getI18n();
 	const emojiShortCodesMap = emojiShortCodes as Record<string, string | string[]>;
 
 	export let onClose = () => {};
+	export let onOpen = () => {};
 	export let onSubmit = (_name: string) => {};
 	export let side = 'top';
 	export let align = 'start';
@@ -108,14 +111,16 @@
 	bind:open={show}
 	closeFocus={false}
 	onOpenChange={(state) => {
-		if (!state) {
+		if (state) {
+			onOpen();
+		} else {
 			search = '';
 			onClose();
 		}
 	}}
 	typeahead={false}
 >
-	<DropdownMenu.Trigger>
+	<DropdownMenu.Trigger aria-label={$i18n.t('Add Reaction')}>
 		<slot />
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content
