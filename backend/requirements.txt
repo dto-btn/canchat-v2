@@ -23,7 +23,7 @@ transformers==5.10.0
 ## CrewAI MCP Integration
 crewai[azure-ai-inference]==1.15.14
 crewai-tools[mcp]>=0.76.0 # >0.76.0 require lancedb~=0.5.4 and are way past that
-litellm==1.100.4  # Required by CrewAI for Azure OpenAI integration. Previously used a pydantic version that was in conflict with crewai, they now align.
+litellm==1.101.3  # Required by CrewAI for Azure OpenAI integration. Previously used a pydantic version that was in conflict with crewai, they now align.
 
 langchain==1.3.9
 langchain-classic==1.0.7
