@@ -14,7 +14,7 @@ tiktoken==0.12.0
 torch==2.13.0
 torchaudio==2.11.0
 torchvision==0.28.0
-transformers==5.10.0
+transformers==5.25.0
 # tokenizers version controlled by crewai dependency (0.20.3) - don't override
 
 # ==========================================
