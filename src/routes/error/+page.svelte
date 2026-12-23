@@ -4,14 +4,14 @@
 
 	import { getBackendConfig } from '$lib/apis';
 	import BilingualErrorCard, {
-		actionClass
+		actionClass,
+		type ErrorCopy
 	} from '$lib/components/common/BilingualErrorCard.svelte';
 	import ArrowPath from '$lib/components/icons/ArrowPath.svelte';
 	import { config } from '$lib/stores';
 
 	// Both languages are shown side by side, so the text is kept here rather than in i18n.
-	// In tips, an array is a keyboard shortcut rendered as <kbd> keys.
-	const copy = [
+	const copy: (ErrorCopy & { checkAgain: string; checking: string; stillUnavailable: string })[] = [
 		{
 			lang: 'en',
 			heading: 'Service unavailable',
@@ -23,14 +23,17 @@
 			stillUnavailable: 'We still can’t connect. Wait a minute, then try again.',
 			tipsSummary: 'Still seeing this message?',
 			tips: [
-				['Make sure your device is connected to the internet.'],
-				['Wait a minute, then select “Check again”.'],
+				[{ type: 'text', text: 'Make sure your device is connected to the internet.' }],
+				[{ type: 'text', text: 'Wait a minute, then select “Check again”.' }],
 				[
-					'In Edge or Chrome, you can refresh without using the cache: press ',
-					['Ctrl', 'Shift', 'R'],
-					' on Windows or ',
-					[{ glyph: '⌘', label: 'Command' }, 'Shift', 'R'],
-					' on Mac.'
+					{
+						type: 'text',
+						text: 'In Edge or Chrome, you can refresh without using the cache: press '
+					},
+					{ type: 'keys', keys: ['Ctrl', 'Shift', 'R'] },
+					{ type: 'text', text: ' on Windows or ' },
+					{ type: 'keys', keys: [{ glyph: '⌘', label: 'Command' }, 'Shift', 'R'] },
+					{ type: 'text', text: ' on Mac.' }
 				]
 			],
 			supportMessage:
@@ -49,14 +52,22 @@
 				'La connexion est toujours impossible. Attendez une minute, puis réessayez.',
 			tipsSummary: 'Ce message s’affiche toujours?',
 			tips: [
-				['Assurez-vous que votre appareil est connecté à Internet.'],
-				['Attendez une minute, puis sélectionnez «\u00a0Vérifier à nouveau\u00a0».'],
+				[{ type: 'text', text: 'Assurez-vous que votre appareil est connecté à Internet.' }],
 				[
-					'Dans Edge ou Chrome, vous pouvez actualiser la page sans utiliser le cache\u00a0: appuyez sur ',
-					['Ctrl', 'Maj', 'R'],
-					' sous Windows ou sur ',
-					[{ glyph: '⌘', label: 'Commande' }, 'Maj', 'R'],
-					' sur Mac.'
+					{
+						type: 'text',
+						text: 'Attendez une minute, puis sélectionnez «\u00a0Vérifier à nouveau\u00a0».'
+					}
+				],
+				[
+					{
+						type: 'text',
+						text: 'Dans Edge ou Chrome, vous pouvez actualiser la page sans utiliser le cache\u00a0: appuyez sur '
+					},
+					{ type: 'keys', keys: ['Ctrl', 'Maj', 'R'] },
+					{ type: 'text', text: ' sous Windows ou sur ' },
+					{ type: 'keys', keys: [{ glyph: '⌘', label: 'Commande' }, 'Maj', 'R'] },
+					{ type: 'text', text: ' sur Mac.' }
 				]
 			],
 			supportMessage:

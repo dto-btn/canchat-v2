@@ -3,8 +3,10 @@
 	// e.g. { glyph: '⌘', label: 'Command' }. Plain-text keys are read as written.
 	export type ErrorKey = string | { glyph: string; label: string };
 
-	// In tips, an array is a keyboard shortcut rendered as <kbd> keys.
-	export type ErrorTip = (string | ErrorKey[])[];
+	// A tip is a run of segments: plain text, or a keyboard shortcut rendered as <kbd> keys.
+	export type TipSegment = { type: 'text'; text: string } | { type: 'keys'; keys: ErrorKey[] };
+
+	export type ErrorTip = TipSegment[];
 
 	export type ErrorCopy = {
 		lang: string;
@@ -117,9 +119,9 @@
 							{#each column.tips as tip}
 								<li>
 									{#each tip as segment}
-										{#if Array.isArray(segment)}
+										{#if segment.type === 'keys'}
 											<span class="whitespace-nowrap">
-												{#each segment as key, keyIndex}
+												{#each segment.keys as key, keyIndex}
 													{#if keyIndex > 0}<span aria-hidden="true"> + </span>{/if}
 													<kbd
 														class="rounded-md border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-sans text-xs font-semibold text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
@@ -135,7 +137,7 @@
 												{/each}
 											</span>
 										{:else}
-											{segment}
+											{segment.text}
 										{/if}
 									{/each}
 								</li>
