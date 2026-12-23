@@ -26,6 +26,7 @@
 <script lang="ts" generics="T extends ErrorCopy">
 	import ChevronRight from '$lib/components/icons/ChevronRight.svelte';
 	import { TERMS_SUPPORT_EMAIL } from '$lib/constants';
+	import { WEBUI_NAME } from '$lib/stores';
 
 	// One entry per language, shown side by side. Pages can add their own fields,
 	// which the action slot receives as `column`.
@@ -37,7 +38,7 @@
 </script>
 
 <svelte:head>
-	<title>{copy.map((column) => column.heading).join(' / ')} | CANChat</title>
+	<title>{copy.map((column) => column.heading).join(' / ')} | {$WEBUI_NAME}</title>
 </svelte:head>
 
 <!--
@@ -66,7 +67,7 @@
 			</div>
 
 			<div>
-				<p class="text-sm font-semibold text-gray-600 dark:text-gray-400">CANChat</p>
+				<p class="text-sm font-semibold text-gray-600 dark:text-gray-400">{$WEBUI_NAME}</p>
 				<h1 class="text-lg font-medium text-gray-900 dark:text-gray-100">
 					{#each copy as column, index}
 						{#if index > 0}{' / '}{/if}<span lang={column.lang}>{column.heading}</span>
