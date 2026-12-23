@@ -5,75 +5,34 @@
 	import { getBackendConfig } from '$lib/apis';
 	import BilingualErrorCard, {
 		actionClass,
-		type ErrorCopy
+		buildCopy,
+		refreshWithoutCacheTip,
+		tip
 	} from '$lib/components/common/BilingualErrorCard.svelte';
 	import ArrowPath from '$lib/components/icons/ArrowPath.svelte';
 	import { config } from '$lib/stores';
+	import { getI18n } from '$lib/utils/context';
 
-	// Both languages are shown side by side, so the text is kept here rather than in i18n.
-	const copy: (ErrorCopy & { checkAgain: string; checking: string; stillUnavailable: string })[] = [
-		{
-			lang: 'en',
-			heading: 'Service unavailable',
-			supportHeading: 'CANChat Support',
-			title: 'CANChat isn’t available right now',
-			message: 'We couldn’t connect to CANChat. Check your internet connection, then try again.',
-			checkAgain: 'Check again',
-			checking: 'Checking…',
-			stillUnavailable: 'We still can’t connect. Wait a minute, then try again.',
-			tipsSummary: 'Still seeing this message?',
-			tips: [
-				[{ type: 'text', text: 'Make sure your device is connected to the internet.' }],
-				[{ type: 'text', text: 'Wait a minute, then select “Check again”.' }],
-				[
-					{
-						type: 'text',
-						text: 'In Edge or Chrome, you can refresh without using the cache: press '
-					},
-					{ type: 'keys', keys: ['Ctrl', 'Shift', 'R'] },
-					{ type: 'text', text: ' on Windows or ' },
-					{ type: 'keys', keys: [{ glyph: '⌘', label: 'Command' }, 'Shift', 'R'] },
-					{ type: 'text', text: ' on Mac.' }
-				]
-			],
-			supportMessage:
-				'If you email us, mention “Service unavailable” and the approximate time. Don’t include any chat content.'
-		},
-		{
-			lang: 'fr',
-			heading: 'Service non disponible',
-			supportHeading: 'Assistance CANChat',
-			title: 'CANChat n’est pas accessible pour le moment',
-			message:
-				'Nous n’avons pas pu nous connecter à CANChat. Vérifiez votre connexion Internet, puis réessayez.',
-			checkAgain: 'Vérifier à nouveau',
-			checking: 'Vérification…',
-			stillUnavailable:
-				'La connexion est toujours impossible. Attendez une minute, puis réessayez.',
-			tipsSummary: 'Ce message s’affiche toujours?',
-			tips: [
-				[{ type: 'text', text: 'Assurez-vous que votre appareil est connecté à Internet.' }],
-				[
-					{
-						type: 'text',
-						text: 'Attendez une minute, puis sélectionnez «\u00a0Vérifier à nouveau\u00a0».'
-					}
-				],
-				[
-					{
-						type: 'text',
-						text: 'Dans Edge ou Chrome, vous pouvez actualiser la page sans utiliser le cache\u00a0: appuyez sur '
-					},
-					{ type: 'keys', keys: ['Ctrl', 'Maj', 'R'] },
-					{ type: 'text', text: ' sous Windows ou sur ' },
-					{ type: 'keys', keys: [{ glyph: '⌘', label: 'Commande' }, 'Maj', 'R'] },
-					{ type: 'text', text: ' sur Mac.' }
-				]
-			],
-			supportMessage:
-				'Si vous nous écrivez, mentionnez «\u00a0Service non disponible\u00a0» et l’heure approximative. N’incluez pas le contenu de votre conversation.'
-		}
-	];
+	const i18n = getI18n();
+
+	$: copy = buildCopy($i18n, (t) => ({
+		heading: t('Service unavailable'),
+		supportHeading: t('CANChat Support'),
+		title: t('CANChat isn’t available right now'),
+		message: t('We couldn’t connect to CANChat. Check your internet connection, then try again.'),
+		checkAgain: t('Check again'),
+		checking: t('Checking…'),
+		stillUnavailable: t('We still can’t connect. Wait a minute, then try again.'),
+		tipsSummary: t('Still seeing this message?'),
+		tips: [
+			tip(t('Make sure your device is connected to the internet.')),
+			tip(t('Wait a minute, then select “Check again”.')),
+			refreshWithoutCacheTip(t)
+		],
+		supportMessage: t(
+			'If you email us, mention “Service unavailable” and the approximate time. Don’t include any chat content.'
+		)
+	}));
 
 	// Keep the spinner up long enough to be seen, even when the check fails instantly.
 	const MIN_CHECK_DURATION_MS = 600;

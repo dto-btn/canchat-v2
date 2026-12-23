@@ -3,94 +3,39 @@
 
 	import BilingualErrorCard, {
 		actionClass,
-		type ErrorCopy
+		buildCopy,
+		refreshWithoutCacheTip,
+		tip
 	} from '$lib/components/common/BilingualErrorCard.svelte';
 	import ArrowPath from '$lib/components/icons/ArrowPath.svelte';
 	import ExclamationCircle from '$lib/components/icons/ExclamationCircle.svelte';
 	import MagnifyingGlass from '$lib/components/icons/MagnifyingGlass.svelte';
+	import { getI18n } from '$lib/utils/context';
 
-	// Both languages are shown side by side, so the text is kept here rather than in i18n.
-	const getCopy = (status: number): (ErrorCopy & { action: string })[] => {
-		const notFound = status === 404;
+	const i18n = getI18n();
 
-		return [
-			{
-				lang: 'en',
-				heading: `Error ${status}`,
-				supportHeading: 'CANChat Support',
-				title: notFound ? 'We can’t find that page' : 'This page isn’t available right now',
-				message: notFound
-					? 'The page may have moved, or the web address may be wrong.'
-					: 'The problem may be temporary. Try refreshing the page.',
-				action: notFound ? 'Go to the home page' : 'Refresh page',
-				tipsSummary: 'Still seeing this message?',
-				tips: notFound
-					? [
-							[{ type: 'text', text: 'Check the web address for typos.' }],
-							[{ type: 'text', text: 'If you followed a link or bookmark, it may be out of date.' }]
-						]
-					: [
-							[{ type: 'text', text: 'Wait a minute and try again.' }],
-							[
-								{
-									type: 'text',
-									text: 'In Edge or Chrome, you can refresh without using the cache: press '
-								},
-								{ type: 'keys', keys: ['Ctrl', 'Shift', 'R'] },
-								{ type: 'text', text: ' on Windows or ' },
-								{ type: 'keys', keys: [{ glyph: '⌘', label: 'Command' }, 'Shift', 'R'] },
-								{ type: 'text', text: ' on Mac.' }
-							]
-						],
-				supportMessage: `If you email us, include error ${status} and the approximate time. Don’t include any chat content.`
-			},
-			{
-				lang: 'fr',
-				heading: `Erreur ${status}`,
-				supportHeading: 'Assistance CANChat',
-				title: notFound
-					? 'Nous ne trouvons pas cette page'
-					: 'Cette page n’est pas accessible pour le moment',
-				message: notFound
-					? 'La page a peut-être été déplacée, ou l’adresse Web est peut-être incorrecte.'
-					: 'Le problème est peut-être temporaire. Essayez d’actualiser la page.',
-				action: notFound ? 'Aller à la page d’accueil' : 'Actualiser la page',
-				tipsSummary: 'Ce message s’affiche toujours?',
-				tips: notFound
-					? [
-							[
-								{
-									type: 'text',
-									text: 'Vérifiez que l’adresse Web ne contient pas de fautes de frappe.'
-								}
-							],
-							[
-								{
-									type: 'text',
-									text: 'Si vous avez suivi un lien ou un favori, il est peut-être périmé.'
-								}
-							]
-						]
-					: [
-							[{ type: 'text', text: 'Attendez une minute, puis réessayez.' }],
-							[
-								{
-									type: 'text',
-									text: 'Dans Edge ou Chrome, vous pouvez actualiser la page sans utiliser le cache\u00a0: appuyez sur '
-								},
-								{ type: 'keys', keys: ['Ctrl', 'Maj', 'R'] },
-								{ type: 'text', text: ' sous Windows ou sur ' },
-								{ type: 'keys', keys: [{ glyph: '⌘', label: 'Commande' }, 'Maj', 'R'] },
-								{ type: 'text', text: ' sur Mac.' }
-							]
-						],
-				supportMessage: `Si vous nous écrivez, indiquez le code d’erreur ${status} et l’heure approximative. N’incluez pas le contenu de votre conversation.`
-			}
-		];
-	};
-
-	$: notFound = $page.status === 404;
-	$: copy = getCopy($page.status);
+	$: status = $page.status;
+	$: notFound = status === 404;
+	$: copy = buildCopy($i18n, (t) => ({
+		heading: t('Error {{status}}', { status }),
+		supportHeading: t('CANChat Support'),
+		title: notFound ? t('We can’t find that page') : t('This page isn’t available right now'),
+		message: notFound
+			? t('The page may have moved, or the web address may be wrong.')
+			: t('The problem may be temporary. Try refreshing the page.'),
+		action: notFound ? t('Go to the home page') : t('Refresh page'),
+		tipsSummary: t('Still seeing this message?'),
+		tips: notFound
+			? [
+					tip(t('Check the web address for typos.')),
+					tip(t('If you followed a link or bookmark, it may be out of date.'))
+				]
+			: [tip(t('Wait a minute and try again.')), refreshWithoutCacheTip(t)],
+		supportMessage: t(
+			'If you email us, include error {{status}} and the approximate time. Don’t include any chat content.',
+			{ status }
+		)
+	}));
 </script>
 
 <BilingualErrorCard {copy}>

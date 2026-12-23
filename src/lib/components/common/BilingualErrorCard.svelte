@@ -1,4 +1,6 @@
 <script context="module" lang="ts">
+	import type { i18n as i18nType, TFunction } from 'i18next';
+
 	// A key shown as a symbol carries the name screen readers should say,
 	// e.g. { glyph: '⌘', label: 'Command' }. Plain-text keys are read as written.
 	export type ErrorKey = string | { glyph: string; label: string };
@@ -19,6 +21,44 @@
 		supportMessage: string;
 	};
 
+	// Both columns show whatever the user's locale, so each reads from its own catalogue.
+	const columns = [
+		{ lang: 'en', locale: 'en-GB' },
+		{ lang: 'fr', locale: 'fr-CA' }
+	];
+
+	const hasColumnLanguages = (i18n: i18nType) =>
+		columns.every(({ locale }) => i18n.hasResourceBundle(locale, 'translation'));
+
+	// Builds one copy entry per column, translated with that column's fixed locale.
+	export const buildCopy = <C extends Omit<ErrorCopy, 'lang'>>(
+		i18n: i18nType,
+		build: (t: TFunction) => C
+	): (C & { lang: string })[] =>
+		columns.map(({ lang, locale }) => ({ ...build(i18n.getFixedT(locale)), lang }));
+
+	// Splits a translated sentence at its {{placeholders}} and puts the matching shortcut in each,
+	// so translators see the whole sentence rather than fragments.
+	export const tip = (text: string, shortcuts: Record<string, ErrorKey[]> = {}): ErrorTip =>
+		text
+			.split(/\{\{(\w+)\}\}/)
+			.map(
+				(part, index): TipSegment =>
+					index % 2 ? { type: 'keys', keys: shortcuts[part] ?? [] } : { type: 'text', text: part }
+			)
+			.filter((segment) => segment.type === 'keys' || segment.text !== '');
+
+	export const refreshWithoutCacheTip = (t: TFunction) =>
+		tip(
+			t(
+				'In Edge or Chrome, you can refresh without using the cache: press {{windowsKeys}} on Windows or {{macKeys}} on Mac.'
+			),
+			{
+				windowsKeys: ['Ctrl', t('Shift'), 'R'],
+				macKeys: [{ glyph: '⌘', label: t('Command') }, t('Shift'), 'R']
+			}
+		);
+
 	export const focusRing =
 		'outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-gray-100 dark:focus-visible:ring-offset-gray-900';
 
@@ -26,14 +66,31 @@
 </script>
 
 <script lang="ts" generics="T extends ErrorCopy">
+	import { onMount } from 'svelte';
+
 	import ChevronRight from '$lib/components/icons/ChevronRight.svelte';
 	import { TERMS_SUPPORT_EMAIL } from '$lib/constants';
 	import { WEBUI_NAME } from '$lib/stores';
+	import { getI18n } from '$lib/utils/context';
 
-	// One entry per language, shown side by side. Pages can add their own fields,
-	// which the action slot receives as `column`.
+	// One entry per language, shown side by side, built with buildCopy. Pages can add their
+	// own fields, which the action slot receives as `column`.
 	// eslint-disable-next-line no-undef -- T is declared by the generics attribute above
 	export let copy: T[];
+
+	const i18n = getI18n();
+
+	// Only the user's own locale is loaded up front. Wait for the other column's catalogue so it
+	// doesn't flash in English, but show the card anyway if loading fails: a blank error page
+	// would be worse than an untranslated column.
+	let loadSettled = false;
+	onMount(() => {
+		$i18n
+			.loadLanguages(columns.map(({ locale }) => locale))
+			.catch(() => {})
+			.finally(() => (loadSettled = true));
+	});
+	$: ready = loadSettled || hasColumnLanguages($i18n);
 
 	// Lets the address wrap after the @ on narrow screens, not mid-word.
 	const [emailUser, emailDomain] = TERMS_SUPPORT_EMAIL.split('@');
@@ -48,125 +105,127 @@
 	- icon: the header icon, decorative.
 	- action (let:column): the column's main action, plus anything shown right below it.
 -->
-<main
-	class="min-h-[100dvh] w-full bg-gray-50 dark:bg-gray-950 font-primary flex items-center justify-center px-4 py-8 sm:py-12"
->
-	<div
-		class="error-card w-full max-w-4xl overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm dark:border-gray-850 dark:bg-gray-900"
+{#if ready}
+	<main
+		class="min-h-[100dvh] w-full bg-gray-50 dark:bg-gray-950 font-primary flex items-center justify-center px-4 py-8 sm:py-12"
 	>
-		<header
-			class="flex items-center gap-4 border-b border-gray-100 px-6 py-5 sm:px-8 dark:border-gray-850"
-		>
-			<div class="relative size-11 shrink-0" aria-hidden="true">
-				<span
-					class="absolute inset-0 rounded-full bg-gray-200 dark:bg-gray-700 animate-ping [animation-iteration-count:3] motion-reduce:animate-none"
-				></span>
-				<span
-					class="relative flex size-11 items-center justify-center rounded-full bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200"
-				>
-					<slot name="icon" />
-				</span>
-			</div>
-
-			<div>
-				<p class="text-sm font-semibold text-gray-600 dark:text-gray-400">{$WEBUI_NAME}</p>
-				<h1 class="text-lg font-medium text-gray-900 dark:text-gray-100">
-					{#each copy as column, index}
-						{#if index > 0}{' / '}{/if}<span lang={column.lang}>{column.heading}</span>
-					{/each}
-				</h1>
-			</div>
-		</header>
-
 		<div
-			class="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-gray-100 dark:divide-gray-850"
+			class="error-card w-full max-w-4xl overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm dark:border-gray-850 dark:bg-gray-900"
 		>
-			{#each copy as column (column.lang)}
-				<section
-					lang={column.lang}
-					aria-labelledby="error-title-{column.lang}"
-					class="px-6 py-7 sm:px-8 sm:py-8 text-sm sm:text-base text-gray-700 dark:text-gray-300"
-				>
-					<h2
-						id="error-title-{column.lang}"
-						class="text-xl sm:text-2xl font-semibold text-gray-900 dark:text-gray-100"
-					>
-						{column.title}
-					</h2>
-
-					<p class="mt-3">{column.message}</p>
-
-					<div class="mt-6">
-						<slot name="action" {column} />
-					</div>
-
-					<details class="group mt-3">
-						<summary
-							class="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-medium text-gray-900 hover:underline dark:text-gray-100 [&::-webkit-details-marker]:hidden {focusRing}"
-						>
-							<span aria-hidden="true">
-								<ChevronRight
-									className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-									strokeWidth="2"
-								/>
-							</span>
-							{column.tipsSummary}
-						</summary>
-
-						<ul
-							class="mt-3 list-disc space-y-2 pl-5 marker:text-gray-400 dark:marker:text-gray-600"
-						>
-							{#each column.tips as tip}
-								<li>
-									{#each tip as segment}
-										{#if segment.type === 'keys'}
-											<span class="whitespace-nowrap">
-												{#each segment.keys as key, keyIndex}
-													{#if keyIndex > 0}<span aria-hidden="true"> + </span>{/if}
-													<kbd
-														class="rounded-md border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-sans text-xs font-semibold text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
-													>
-														{#if typeof key === 'string'}
-															{key}
-														{:else}
-															<span aria-hidden="true">{key.glyph}</span><span class="sr-only"
-																>{key.label}</span
-															>
-														{/if}
-													</kbd>
-												{/each}
-											</span>
-										{:else}
-											{segment.text}
-										{/if}
-									{/each}
-								</li>
-							{/each}
-						</ul>
-					</details>
-				</section>
-			{/each}
-		</div>
-
-		<footer
-			class="border-t border-gray-100 bg-gray-50 px-6 py-6 text-sm text-gray-700 sm:px-8 dark:border-gray-850 dark:bg-gray-850 dark:text-gray-300"
-		>
-			<h2 class="font-semibold text-gray-900 dark:text-gray-100">
-				{#each copy as column, index}
-					{#if index > 0}{' / '}{/if}<span lang={column.lang}>{column.supportHeading}</span>
-				{/each}
-			</h2>
-			{#each copy as column}
-				<p lang={column.lang} class="mt-1.5">{column.supportMessage}</p>
-			{/each}
-			<a
-				href="mailto:{TERMS_SUPPORT_EMAIL}"
-				class="mt-3 inline-block break-words rounded-sm font-medium text-gray-900 underline underline-offset-2 hover:no-underline dark:text-gray-100 {focusRing}"
-				>{emailUser}@<wbr />{emailDomain}</a
+			<header
+				class="flex items-center gap-4 border-b border-gray-100 px-6 py-5 sm:px-8 dark:border-gray-850"
 			>
-		</footer>
-	</div>
-</main>
+				<div class="relative size-11 shrink-0" aria-hidden="true">
+					<span
+						class="absolute inset-0 rounded-full bg-gray-200 dark:bg-gray-700 animate-ping [animation-iteration-count:3] motion-reduce:animate-none"
+					></span>
+					<span
+						class="relative flex size-11 items-center justify-center rounded-full bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200"
+					>
+						<slot name="icon" />
+					</span>
+				</div>
+
+				<div>
+					<p class="text-sm font-semibold text-gray-600 dark:text-gray-400">{$WEBUI_NAME}</p>
+					<h1 class="text-lg font-medium text-gray-900 dark:text-gray-100">
+						{#each copy as column, index}
+							{#if index > 0}{' / '}{/if}<span lang={column.lang}>{column.heading}</span>
+						{/each}
+					</h1>
+				</div>
+			</header>
+
+			<div
+				class="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-gray-100 dark:divide-gray-850"
+			>
+				{#each copy as column (column.lang)}
+					<section
+						lang={column.lang}
+						aria-labelledby="error-title-{column.lang}"
+						class="px-6 py-7 sm:px-8 sm:py-8 text-sm sm:text-base text-gray-700 dark:text-gray-300"
+					>
+						<h2
+							id="error-title-{column.lang}"
+							class="text-xl sm:text-2xl font-semibold text-gray-900 dark:text-gray-100"
+						>
+							{column.title}
+						</h2>
+
+						<p class="mt-3">{column.message}</p>
+
+						<div class="mt-6">
+							<slot name="action" {column} />
+						</div>
+
+						<details class="group mt-3">
+							<summary
+								class="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-medium text-gray-900 hover:underline dark:text-gray-100 [&::-webkit-details-marker]:hidden {focusRing}"
+							>
+								<span aria-hidden="true">
+									<ChevronRight
+										className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+										strokeWidth="2"
+									/>
+								</span>
+								{column.tipsSummary}
+							</summary>
+
+							<ul
+								class="mt-3 list-disc space-y-2 pl-5 marker:text-gray-400 dark:marker:text-gray-600"
+							>
+								{#each column.tips as tip}
+									<li>
+										{#each tip as segment}
+											{#if segment.type === 'keys'}
+												<span class="whitespace-nowrap">
+													{#each segment.keys as key, keyIndex}
+														{#if keyIndex > 0}<span aria-hidden="true"> + </span>{/if}
+														<kbd
+															class="rounded-md border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-sans text-xs font-semibold text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+														>
+															{#if typeof key === 'string'}
+																{key}
+															{:else}
+																<span aria-hidden="true">{key.glyph}</span><span class="sr-only"
+																	>{key.label}</span
+																>
+															{/if}
+														</kbd>
+													{/each}
+												</span>
+											{:else}
+												{segment.text}
+											{/if}
+										{/each}
+									</li>
+								{/each}
+							</ul>
+						</details>
+					</section>
+				{/each}
+			</div>
+
+			<footer
+				class="border-t border-gray-100 bg-gray-50 px-6 py-6 text-sm text-gray-700 sm:px-8 dark:border-gray-850 dark:bg-gray-850 dark:text-gray-300"
+			>
+				<h2 class="font-semibold text-gray-900 dark:text-gray-100">
+					{#each copy as column, index}
+						{#if index > 0}{' / '}{/if}<span lang={column.lang}>{column.supportHeading}</span>
+					{/each}
+				</h2>
+				{#each copy as column}
+					<p lang={column.lang} class="mt-1.5">{column.supportMessage}</p>
+				{/each}
+				<a
+					href="mailto:{TERMS_SUPPORT_EMAIL}"
+					class="mt-3 inline-block break-words rounded-sm font-medium text-gray-900 underline underline-offset-2 hover:no-underline dark:text-gray-100 {focusRing}"
+					>{emailUser}@<wbr />{emailDomain}</a
+				>
+			</footer>
+		</div>
+	</main>
+{/if}
 
 <style>
 	.error-card {
