@@ -22,20 +22,25 @@
 	};
 
 	// Both columns show whatever the user's locale, so each reads from its own catalogue.
+	// English comes first: its text is the translation keys, so it never needs its catalogue.
 	const columns = [
 		{ lang: 'en', locale: 'en-GB' },
 		{ lang: 'fr', locale: 'fr-CA' }
 	];
 
-	const hasColumnLanguages = (i18n: i18nType) =>
-		columns.every(({ locale }) => i18n.hasResourceBundle(locale, 'translation'));
+	const hasCatalogue = (i18n: i18nType, locale: string) =>
+		i18n.hasResourceBundle(locale, 'translation');
 
-	// Builds one copy entry per column, translated with that column's fixed locale.
+	// Builds one copy entry per column, translated with that column's fixed locale. A column whose
+	// catalogue hasn't loaded is left out rather than shown in English under its own lang; it
+	// appears once the catalogue loads, because the i18n store updates and the page rebuilds copy.
 	export const buildCopy = <C extends Omit<ErrorCopy, 'lang'>>(
 		i18n: i18nType,
 		build: (t: TFunction) => C
 	): (C & { lang: string })[] =>
-		columns.map(({ lang, locale }) => ({ ...build(i18n.getFixedT(locale)), lang }));
+		columns
+			.filter(({ locale }, index) => index === 0 || hasCatalogue(i18n, locale))
+			.map(({ lang, locale }) => ({ ...build(i18n.getFixedT(locale)), lang }));
 
 	// Splits a translated sentence at its {{placeholders}} and puts the matching shortcut in each,
 	// so translators see the whole sentence rather than fragments.
@@ -80,17 +85,25 @@
 
 	const i18n = getI18n();
 
-	// Only the user's own locale is loaded up front. Wait for the other column's catalogue so it
-	// doesn't flash in English, but show the card anyway if loading fails: a blank error page
-	// would be worse than an untranslated column.
+	// Only the user's own locale is loaded up front. Briefly wait for the other catalogue so both
+	// columns appear together. The catalogues come from the same server that may be down, so stop
+	// waiting after a short time: a blank error page would be worse than one column.
+	const CATALOGUE_WAIT_MS = 1500;
+
 	let loadSettled = false;
 	onMount(() => {
-		$i18n
-			.loadLanguages(columns.map(({ locale }) => locale))
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		Promise.race([
+			$i18n.loadLanguages(columns.map(({ locale }) => locale)),
+			new Promise((resolve) => (timer = setTimeout(resolve, CATALOGUE_WAIT_MS)))
+		])
 			.catch(() => {})
-			.finally(() => (loadSettled = true));
+			.finally(() => {
+				clearTimeout(timer);
+				loadSettled = true;
+			});
 	});
-	$: ready = loadSettled || hasColumnLanguages($i18n);
+	$: ready = loadSettled || columns.every(({ locale }) => hasCatalogue($i18n, locale));
 
 	// Lets the address wrap after the @ on narrow screens, not mid-word.
 	const [emailUser, emailDomain] = TERMS_SUPPORT_EMAIL.split('@');
@@ -137,7 +150,9 @@
 			</header>
 
 			<div
-				class="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-gray-100 dark:divide-gray-850"
+				class="grid {copy.length > 1
+					? 'md:grid-cols-2'
+					: ''} divide-y md:divide-y-0 md:divide-x divide-gray-100 dark:divide-gray-850"
 			>
 				{#each copy as column (column.lang)}
 					<section
