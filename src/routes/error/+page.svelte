@@ -101,10 +101,6 @@
 	};
 </script>
 
-<svelte:head>
-	<title>{$i18n.t('Service Unavailable')} | {$WEBUI_NAME}</title>
-</svelte:head>
-
 {#if loaded}
 	<BilingualErrorCard {copy}>
 		<!-- Inline icon rather than the logo, which is served by the backend this page can't reach. -->
