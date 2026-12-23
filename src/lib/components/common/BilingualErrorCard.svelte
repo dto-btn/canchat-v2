@@ -43,15 +43,20 @@
 			.map(({ lang, locale }) => ({ ...build(i18n.getFixedT(locale)), lang }));
 
 	// Splits a translated sentence at its {{placeholders}} and puts the matching shortcut in each,
-	// so translators see the whole sentence rather than fragments.
+	// so translators see the whole sentence rather than fragments. Spaces inside the braces are
+	// allowed, as i18next allows them. A placeholder with no shortcut is dropped with a warning,
+	// which usually means a catalogue renamed it.
 	export const tip = (text: string, shortcuts: Record<string, ErrorKey[]> = {}): ErrorTip =>
-		text
-			.split(/\{\{(\w+)\}\}/)
-			.map(
-				(part, index): TipSegment =>
-					index % 2 ? { type: 'keys', keys: shortcuts[part] ?? [] } : { type: 'text', text: part }
-			)
-			.filter((segment) => segment.type === 'keys' || segment.text !== '');
+		text.split(/\{\{\s*(\w+)\s*\}\}/).flatMap((part, index): TipSegment[] => {
+			if (index % 2 === 0) return part ? [{ type: 'text', text: part }] : [];
+
+			const keys = shortcuts[part];
+			if (!keys) {
+				console.warn(`tip(): no shortcut for {{${part}}} in "${text}"`);
+				return [];
+			}
+			return [{ type: 'keys', keys }];
+		});
 
 	export const refreshWithoutCacheTip = (t: TFunction) =>
 		tip(
