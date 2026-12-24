@@ -43,7 +43,7 @@ def anyio_backend():
     return "asyncio"
 
 
-async def _run_streaming_response(monkeypatch, chunks):
+async def _run_streaming_response(monkeypatch, chunks, realtime_save=True):
     saved_contents = []
     emitted_events = []
     message_state = {"content": ""}
@@ -78,7 +78,7 @@ async def _run_streaming_response(monkeypatch, chunks):
         yield b"data: [DONE]\n\n"
 
     monkeypatch.setattr(middleware, "get_event_emitter", fake_get_event_emitter)
-    monkeypatch.setattr(middleware, "ENABLE_REALTIME_CHAT_SAVE", True)
+    monkeypatch.setattr(middleware, "ENABLE_REALTIME_CHAT_SAVE", realtime_save)
     monkeypatch.setattr(
         middleware, "get_active_status_by_user_id", lambda _user_id: True
     )
@@ -136,13 +136,13 @@ async def _run_streaming_response(monkeypatch, chunks):
 
     await created_task
 
-    return saved_contents, emitted_events
+    return saved_contents, emitted_events, message_state
 
 
 @pytest.mark.anyio
 async def test_interleaved_reasoning_stays_in_progress_until_stream_done(monkeypatch):
     """Keeps interleaved reasoning_content marked in-progress until the stream completes."""
-    saved_contents, emitted_events = await _run_streaming_response(
+    saved_contents, emitted_events, _ = await _run_streaming_response(
         monkeypatch,
         [
             {"choices": [{"delta": {"reasoning_content": "Plan step 1"}}]},
@@ -162,7 +162,7 @@ async def test_interleaved_reasoning_stays_in_progress_until_stream_done(monkeyp
 @pytest.mark.anyio
 async def test_reasoning_only_stream_persists_completed_block_at_end(monkeypatch):
     """Persists a completed reasoning block at stream end when no answer text is emitted."""
-    saved_contents, emitted_events = await _run_streaming_response(
+    saved_contents, emitted_events, _ = await _run_streaming_response(
         monkeypatch,
         [
             {"choices": [{"delta": {"reasoning_content": "Plan step 1"}}]},
@@ -180,7 +180,7 @@ async def test_reasoning_only_stream_persists_completed_block_at_end(monkeypatch
 @pytest.mark.anyio
 async def test_reasoning_and_answer_text_are_preserved_in_final_save(monkeypatch):
     """Keeps the final answer text alongside the completed reasoning block in the saved message."""
-    saved_contents, _ = await _run_streaming_response(
+    saved_contents, _, _ = await _run_streaming_response(
         monkeypatch,
         [
             {"choices": [{"delta": {"reasoning_content": "Plan step 1"}}]},
@@ -196,7 +196,7 @@ async def test_reasoning_and_answer_text_are_preserved_in_final_save(monkeypatch
 @pytest.mark.anyio
 async def test_inline_think_stream_becomes_completed_and_keeps_answer_text(monkeypatch):
     """Converts inline <think> streaming content into a completed reasoning block with the answer text preserved."""
-    saved_contents, emitted_events = await _run_streaming_response(
+    saved_contents, emitted_events, _ = await _run_streaming_response(
         monkeypatch,
         [
             {"choices": [{"delta": {"content": "<think>\nPlan step 1"}}]},
@@ -212,3 +212,120 @@ async def test_inline_think_stream_becomes_completed_and_keeps_answer_text(monke
     assert "Plan step 2" in saved_contents[-1]
     assert saved_contents[-1].endswith("Answer starts")
     assert emitted_events[-1]["data"]["done"] is True
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("realtime_save", [True, False])
+async def test_empty_answer_reports_and_persists_error(
+    monkeypatch, caplog, realtime_save
+):
+    saved_contents, events, message = await _run_streaming_response(
+        monkeypatch,
+        [
+            {"choices": [{"delta": {"reasoning_content": "Searching"}}]},
+            {
+                "choices": [
+                    {
+                        "delta": {
+                            "tool_calls": [
+                                {
+                                    "index": 0,
+                                    "type": "function",
+                                    "function": {
+                                        "name": "web_",
+                                        "arguments": "private query",
+                                    },
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+            {
+                "choices": [
+                    {
+                        "delta": {
+                            "tool_calls": [{"index": 0, "function": {"name": "search"}}]
+                        },
+                        "finish_reason": "tool_calls",
+                    }
+                ]
+            },
+        ],
+        realtime_save=realtime_save,
+    )
+
+    error = "No answer was returned. Try enabling Web Search."
+    assert "Searching" in saved_contents[-1]
+    assert message["error"]["content"] == error
+    assert events[-1]["data"]["error"]["message"] == error
+    assert events[-1]["data"]["done"] is True
+    assert "tool_calls" in caplog.text
+    assert "web_search" in caplog.text
+    assert "private query" not in caplog.text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("content", ["", "  ", "<think>\nplan</think>\n"])
+async def test_empty_or_reasoning_only_answer_is_not_success(monkeypatch, content):
+    _, events, message = await _run_streaming_response(
+        monkeypatch,
+        [{"choices": [{"delta": {"content": content}, "finish_reason": "stop"}]}],
+    )
+
+    assert (
+        message["error"]["content"]
+        == "No answer was returned. Try enabling Web Search."
+    )
+    assert events[-1]["data"]["done"] is True
+
+
+@pytest.mark.anyio
+async def test_empty_stream_and_length_finish_reason(monkeypatch, caplog):
+    _, events, message = await _run_streaming_response(
+        monkeypatch, [{"choices": [{"delta": {}, "finish_reason": "length"}]}]
+    )
+
+    assert (
+        message["error"]["content"]
+        == "No answer was returned. Try enabling Web Search."
+    )
+    assert events[-1]["data"]["done"] is True
+    assert "length" in caplog.text
+
+
+@pytest.mark.anyio
+async def test_normal_answer_has_no_empty_response_error(monkeypatch):
+    _, events, message = await _run_streaming_response(
+        monkeypatch,
+        [{"choices": [{"delta": {"content": "Answer"}, "finish_reason": "stop"}]}],
+    )
+
+    assert message["content"] == "Answer"
+    assert "error" not in message
+    assert "error" not in events[-1]["data"]
+
+
+@pytest.mark.anyio
+async def test_inline_reasoning_and_answer_in_same_chunk(monkeypatch):
+    _, _, message = await _run_streaming_response(
+        monkeypatch,
+        [{"choices": [{"delta": {"content": "<think>\nplan</think>\nAnswer"}}]}],
+    )
+
+    assert message["content"].endswith("</details>\nAnswer")
+    assert "plan" in message["content"]
+    assert "error" not in message
+
+
+@pytest.mark.anyio
+async def test_upstream_error_is_not_replaced_by_empty_response_error(monkeypatch):
+    _, events, message = await _run_streaming_response(
+        monkeypatch, [{"error": {"message": "Provider unavailable"}}]
+    )
+
+    assert any(
+        event["data"].get("error") == {"message": "Provider unavailable"}
+        for event in events
+    )
+    assert "error" not in message
