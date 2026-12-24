@@ -1970,6 +1970,9 @@ async def process_chat_response(
                 separate_reasoning_start_time = None
                 separate_reasoning_duration = None
                 separate_reasoning_content = ""
+                finish_reason = None
+                tool_calls = {}
+                upstream_error = False
 
                 async for line in response.body_iterator:
                     line = line.decode("utf-8") if isinstance(line, bytes) else line
@@ -1989,11 +1992,19 @@ async def process_chat_response(
                     try:
                         data = json.loads(data)
 
+                        if data.get("error"):
+                            upstream_error = True
+                            await event_emitter(
+                                {"type": "chat:completion", "data": data}
+                            )
+                            continue
+
                         if "usage" in data:
                             model_used = (
-                                data["model"]
-                                or metadata["selected_model_id"]
-                                or form_data["model"]
+                                data.get("model")
+                                or metadata.get("selected_model_id")
+                                or form_data.get("model")
+                                or "unknown"
                             )
                             MessageMetrics.insert_new_metrics(
                                 user,
@@ -2011,8 +2022,21 @@ async def process_chat_response(
                                     "selectedModelId": data["selected_model_id"],
                                 },
                             )
-                        else:
-                            delta = data.get("choices", [])[0].get("delta", {})
+                        elif data.get("choices"):
+                            choice = data["choices"][0]
+                            if choice.get("finish_reason") is not None:
+                                finish_reason = choice["finish_reason"]
+                            delta = choice.get("delta") or {}
+                            for tool_call in delta.get("tool_calls") or []:
+                                index = tool_call.get("index", 0)
+                                summary = tool_calls.setdefault(
+                                    index, {"type": None, "name": ""}
+                                )
+                                if tool_call.get("type"):
+                                    summary["type"] = tool_call["type"]
+                                function = tool_call.get("function") or {}
+                                if function.get("name"):
+                                    summary["name"] += function["name"]
                             value = extract_openai_text_content(delta.get("content"))
                             separate_reasoning_value = extract_openai_text_content(
                                 delta.get("reasoning_content")
@@ -2026,65 +2050,52 @@ async def process_chat_response(
                                 content_updated = True
 
                             if value:
-                                raw_content = f"{raw_content}{value}"
-                                inline_rendered_content = (
-                                    f"{inline_completed_content}{raw_content}"
-                                )
+                                if reasoning_start_time is not None:
+                                    reasoning_content += value
+                                else:
+                                    raw_content += value
 
-                                if detect_reasoning:
+                                if detect_reasoning and reasoning_start_time is None:
                                     for tag in reasoning_tags:
                                         start_tag = f"<{tag}>\n"
-
                                         if start_tag in raw_content:
-                                            raw_content = raw_content.replace(
-                                                start_tag, ""
+                                            before, reasoning_content = (
+                                                raw_content.split(start_tag, 1)
                                             )
-                                            ongoing_content = f"{inline_completed_content}{raw_content}"
-
+                                            ongoing_content = (
+                                                f"{inline_completed_content}{before}"
+                                            )
+                                            raw_content = ""
                                             reasoning_start_time = time.time()
-                                            reasoning_content = ""
-
                                             current_tag = tag
                                             break
 
-                                    if reasoning_start_time is not None:
-                                        raw_content = raw_content[: -len(value)]
-
-                                        reasoning_content += value
-
-                                        end_tag = f"</{current_tag}>\n"
-                                        if end_tag in reasoning_content:
-                                            reasoning_end_time = time.time()
-                                            reasoning_duration = int(
-                                                reasoning_end_time
-                                                - reasoning_start_time
-                                            )
-                                            reasoning_content = (
-                                                reasoning_content.strip(
-                                                    f"<{current_tag}>\n"
-                                                )
-                                                .strip(end_tag)
-                                                .strip()
-                                            )
-
-                                            inline_completed_content = (
-                                                f"{ongoing_content}"
-                                                f"{merge_reasoning_into_content('', reasoning_content, done=True, duration=reasoning_duration)}"
-                                            )
-                                            raw_content = ""
-                                            inline_rendered_content = (
-                                                inline_completed_content
-                                            )
-                                            reasoning_start_time = None
-                                        else:
-                                            inline_rendered_content = (
-                                                f"{ongoing_content}"
-                                                f"{merge_reasoning_into_content('', reasoning_content, done=False)}"
-                                            )
-                                    else:
+                                if reasoning_start_time is not None:
+                                    end_tag = f"</{current_tag}>\n"
+                                    if end_tag in reasoning_content:
+                                        reasoning_duration = int(
+                                            time.time() - reasoning_start_time
+                                        )
+                                        reasoning_content, raw_content = (
+                                            reasoning_content.split(end_tag, 1)
+                                        )
+                                        inline_completed_content = (
+                                            f"{ongoing_content}"
+                                            f"{merge_reasoning_into_content('', reasoning_content, done=True, duration=reasoning_duration)}"
+                                        )
                                         inline_rendered_content = (
                                             f"{inline_completed_content}{raw_content}"
                                         )
+                                        reasoning_start_time = None
+                                    else:
+                                        inline_rendered_content = (
+                                            f"{ongoing_content}"
+                                            f"{merge_reasoning_into_content('', reasoning_content, done=False)}"
+                                        )
+                                else:
+                                    inline_rendered_content = (
+                                        f"{inline_completed_content}{raw_content}"
+                                    )
 
                                 content_updated = True
 
@@ -2149,14 +2160,28 @@ async def process_chat_response(
                 title = Chats.get_chat_title_by_id(metadata["chat_id"])
                 data = {"done": True, "content": content, "title": title}
 
-                if not ENABLE_REALTIME_CHAT_SAVE:
+                empty_answer = not remove_details_with_reasoning(content).strip()
+                if empty_answer and not upstream_error:
+                    error_message = "No answer was returned. Try enabling Web Search."
+                    log.warning(
+                        "Empty chat response: model=%r finish_reason=%r tool_calls=%r",
+                        metadata.get("selected_model_id") or form_data.get("model"),
+                        finish_reason,
+                        tool_calls,
+                    )
+                    data["error"] = {"message": error_message}
+
+                if not ENABLE_REALTIME_CHAT_SAVE or (
+                    empty_answer and not upstream_error
+                ):
                     # Save message in the database
+                    message_update = {"content": content}
+                    if empty_answer and not upstream_error:
+                        message_update["error"] = {"content": error_message}
                     Chats.upsert_message_to_chat_by_id_and_message_id(
                         metadata["chat_id"],
                         metadata["message_id"],
-                        {
-                            "content": content,
-                        },
+                        message_update,
                     )
 
                 # Send a webhook notification if the user is not active
