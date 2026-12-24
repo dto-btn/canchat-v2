@@ -489,12 +489,12 @@
 			if (type === 'chat:completion') {
 				const done = data?.done ?? false;
 				const content = data?.content ?? '';
-				const title = data?.title ?? 'Open WebUI';
+				const title = data?.title ?? $WEBUI_NAME;
 
 				if (done) {
 					if ($isLastActiveTab) {
 						if ($settings?.notificationEnabled ?? false) {
-							new Notification(`${title} | Open WebUI`, {
+							new Notification(`${title} | ${$WEBUI_NAME}`, {
 								body: content,
 								icon: `${WEBUI_BASE_URL}/static/favicon.png`
 							});
@@ -539,10 +539,10 @@
 
 			if (type === 'message') {
 				const content = data?.content ?? '';
-				const title = event?.channel?.name ?? 'Open WebUI';
+				const title = event?.channel?.name ?? $WEBUI_NAME;
 				if ($isLastActiveTab) {
 					if ($settings?.notificationEnabled ?? false) {
-						new Notification(`${data?.user?.name} (#${title}) | Open WebUI`, {
+						new Notification(`${data?.user?.name} (#${title}) | ${$WEBUI_NAME}`, {
 							body: content,
 							icon: data?.user?.profile_image_url ?? `${WEBUI_BASE_URL}/static/favicon.png`
 						});

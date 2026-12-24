@@ -466,7 +466,7 @@ for (const locale of ['en-GB', 'fr-CA']) {
 		for (const [key, title] of [
 			['terms-title', 'Terms of Use | Custom name'],
 			['conditions-title', "Conditions d'utilisation | Custom name"],
-			['error-title', '404 | Custom name']
+			['error-title', 'Error 404 / Erreur 404 | Custom name']
 		]) {
 			await page.setContent(rendered.get(`${locale}-${key}`)!);
 			await expect(page).toHaveTitle(title);
