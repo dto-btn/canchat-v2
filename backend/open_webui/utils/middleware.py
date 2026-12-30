@@ -1688,9 +1688,49 @@ async def process_chat_payload(request, form_data, metadata, user, model):
     return form_data, events
 
 
+EMPTY_RESPONSE_MESSAGE = "No answer was returned. Try enabling Web Search."
+
+
+def get_empty_response_error(content: Optional[str]) -> Optional[dict]:
+    """Return an error payload when content has no answer text besides reasoning."""
+    if remove_details_with_reasoning(content or "").strip():
+        return None
+    return {"type": "empty_response", "message": EMPTY_RESPONSE_MESSAGE}
+
+
+def get_provider_error_message(error) -> str:
+    """Read the message from a string, {detail}, {message} or nested provider error."""
+    if isinstance(error, dict):
+        nested = error.get("detail") or error.get("error") or error.get("message")
+        return get_provider_error_message(nested) if nested else json.dumps(error)
+    return str(error)
+
+
 async def process_chat_response(
     request, response, form_data, user, events, metadata, tasks
 ):
+    def log_empty_response(finish_reason, tool_calls):
+        log.warning(
+            "Empty chat response: model=%r finish_reason=%r tool_calls=%r",
+            metadata.get("selected_model_id") or form_data.get("model"),
+            finish_reason,
+            tool_calls,
+        )
+
+    async def report_provider_error(error):
+        error_message = get_provider_error_message(error)
+        log.error(
+            "Chat provider error: model=%r error=%r",
+            metadata.get("selected_model_id") or form_data.get("model"),
+            error_message,
+        )
+        Chats.upsert_message_to_chat_by_id_and_message_id(
+            metadata["chat_id"],
+            metadata["message_id"],
+            {"error": {"content": error_message}},
+        )
+        await event_emitter({"type": "chat:completion", "data": {"error": error}})
+
     async def background_tasks_handler():
         message_map = Chats.get_messages_by_chat_id(metadata["chat_id"])
         message = message_map.get(metadata["message_id"]) if message_map else None
@@ -1757,7 +1797,8 @@ async def process_chat_response(
                             tags_string = (
                                 res.get("choices", [])[0]
                                 .get("message", {})
-                                .get("content", "")
+                                .get("content")
+                                or ""
                             )
                         else:
                             tags_string = ""
@@ -1803,14 +1844,32 @@ async def process_chat_response(
                     },
                 )
 
-            message = response.get("choices", [])[0].get("message", {})
-            content = extract_openai_message_content(
-                message,
-                include_reasoning=True,
+            choices = response.get("choices") or [{}]
+            message = choices[0].get("message") or {}
+            content = (
+                extract_openai_message_content(message, include_reasoning=True) or ""
             )
+            provider_error = response.get("error")
+            empty_error = None
 
-            if content:
-                response["choices"][0]["message"]["content"] = content
+            if provider_error:
+                await report_provider_error(provider_error)
+            else:
+                empty_error = get_empty_response_error(content)
+
+            if empty_error:
+                log_empty_response(
+                    choices[0].get("finish_reason"),
+                    [
+                        {
+                            "type": tool_call.get("type"),
+                            "name": (tool_call.get("function") or {}).get("name"),
+                        }
+                        for tool_call in message.get("tool_calls") or []
+                    ],
+                )
+            elif content:
+                message["content"] = content
 
                 await event_emitter(
                     {
@@ -1819,63 +1878,60 @@ async def process_chat_response(
                     }
                 )
 
-                title = Chats.get_chat_title_by_id(metadata["chat_id"])
+            title = Chats.get_chat_title_by_id(metadata["chat_id"])
+            data = {"done": True, "content": content, "title": title}
+            message_update = {"content": content}
+            if empty_error:
+                data["error"] = empty_error
+                message_update["error"] = {
+                    "type": empty_error["type"],
+                    "content": empty_error["message"],
+                }
 
-                await event_emitter(
-                    {
-                        "type": "chat:completion",
-                        "data": {
-                            "done": True,
-                            "content": content,
+            await event_emitter({"type": "chat:completion", "data": data})
+
+            # Save message in the database
+            Chats.upsert_message_to_chat_by_id_and_message_id(
+                metadata["chat_id"],
+                metadata["message_id"],
+                message_update,
+            )
+
+            # Send a webhook notification if the user is not active
+            if get_active_status_by_user_id(user.id) is None:
+                webhook_url = Users.get_user_webhook_url_by_id(user.id)
+                if webhook_url:
+                    post_webhook(
+                        webhook_url,
+                        f"{title} - {request.app.state.config.WEBUI_URL}/c/{metadata['chat_id']}\n\n{content}",
+                        {
+                            "action": "chat",
+                            "message": content,
                             "title": title,
+                            "url": f"{request.app.state.config.WEBUI_URL}/c/{metadata['chat_id']}",
                         },
-                    }
-                )
+                    )
 
-                # Save message in the database
-                Chats.upsert_message_to_chat_by_id_and_message_id(
-                    metadata["chat_id"],
-                    metadata["message_id"],
-                    {
-                        "content": content,
-                    },
-                )
+            # Send sources events after completion is done
+            for event in events:
+                if "sources" in event:
+                    await event_emitter(
+                        {
+                            "type": "chat:completion",
+                            "data": event,
+                        }
+                    )
 
-                # Send a webhook notification if the user is not active
-                if get_active_status_by_user_id(user.id) is None:
-                    webhook_url = Users.get_user_webhook_url_by_id(user.id)
-                    if webhook_url:
-                        post_webhook(
-                            webhook_url,
-                            f"{title} - {request.app.state.config.WEBUI_URL}/c/{metadata['chat_id']}\n\n{content}",
-                            {
-                                "action": "chat",
-                                "message": content,
-                                "title": title,
-                                "url": f"{request.app.state.config.WEBUI_URL}/c/{metadata['chat_id']}",
-                            },
-                        )
+                    # Save sources in the database
+                    Chats.upsert_message_to_chat_by_id_and_message_id(
+                        metadata["chat_id"],
+                        metadata["message_id"],
+                        {
+                            **event,
+                        },
+                    )
 
-                # Send sources events after completion is done
-                for event in events:
-                    if "sources" in event:
-                        await event_emitter(
-                            {
-                                "type": "chat:completion",
-                                "data": event,
-                            }
-                        )
-
-                        # Save sources in the database
-                        Chats.upsert_message_to_chat_by_id_and_message_id(
-                            metadata["chat_id"],
-                            metadata["message_id"],
-                            {
-                                **event,
-                            },
-                        )
-
-                await background_tasks_handler()
+            await background_tasks_handler()
 
             # Record metrics for non-streaming response
             model_used = (
@@ -1922,6 +1978,13 @@ async def process_chat_response(
                 metadata["chat_id"], metadata["message_id"]
             )
             content = message.get("content", "") if message else ""
+            if message and message.get("error"):
+                # Continuing a failed response: drop the previous error
+                Chats.upsert_message_to_chat_by_id_and_message_id(
+                    metadata["chat_id"],
+                    metadata["message_id"],
+                    {"error": None},
+                )
             raw_content = remove_details_with_reasoning(content)
             inline_completed_content = ""
             inline_rendered_content = raw_content
@@ -1994,9 +2057,7 @@ async def process_chat_response(
 
                         if data.get("error"):
                             upstream_error = True
-                            await event_emitter(
-                                {"type": "chat:completion", "data": data}
-                            )
+                            await report_provider_error(data["error"])
                             continue
 
                         if "usage" in data:
@@ -2058,6 +2119,15 @@ async def process_chat_response(
                                 if detect_reasoning and reasoning_start_time is None:
                                     for tag in reasoning_tags:
                                         start_tag = f"<{tag}>\n"
+                                        # Some models omit the newline, so accept a
+                                        # bare <think> only where the text begins
+                                        if (
+                                            tag == "think"
+                                            and raw_content.lstrip().startswith(
+                                                "<think>"
+                                            )
+                                        ):
+                                            start_tag = "<think>"
                                         if start_tag in raw_content:
                                             before, reasoning_content = (
                                                 raw_content.split(start_tag, 1)
@@ -2071,7 +2141,7 @@ async def process_chat_response(
                                             break
 
                                 if reasoning_start_time is not None:
-                                    end_tag = f"</{current_tag}>\n"
+                                    end_tag = f"</{current_tag}>"
                                     if end_tag in reasoning_content:
                                         reasoning_duration = int(
                                             time.time() - reasoning_start_time
@@ -2079,6 +2149,7 @@ async def process_chat_response(
                                         reasoning_content, raw_content = (
                                             reasoning_content.split(end_tag, 1)
                                         )
+                                        raw_content = raw_content.removeprefix("\n")
                                         inline_completed_content = (
                                             f"{ongoing_content}"
                                             f"{merge_reasoning_into_content('', reasoning_content, done=True, duration=reasoning_duration)}"
@@ -2133,14 +2204,19 @@ async def process_chat_response(
                         else:
                             continue
 
-                if (
-                    separate_reasoning_content
-                    and separate_reasoning_start_time is not None
-                    and separate_reasoning_duration is None
-                ):
+                inline_reasoning_open = reasoning_start_time is not None
+                if inline_reasoning_open:
+                    inline_rendered_content = (
+                        f"{ongoing_content}"
+                        f"{merge_reasoning_into_content('', reasoning_content, done=True, duration=int(time.time() - reasoning_start_time))}"
+                    )
+
+                if separate_reasoning_start_time is not None:
                     separate_reasoning_duration = int(
                         time.time() - separate_reasoning_start_time
                     )
+
+                if inline_reasoning_open or separate_reasoning_content:
                     content = merge_reasoning_into_content(
                         inline_rendered_content,
                         separate_reasoning_content,
@@ -2160,24 +2236,20 @@ async def process_chat_response(
                 title = Chats.get_chat_title_by_id(metadata["chat_id"])
                 data = {"done": True, "content": content, "title": title}
 
-                empty_answer = not remove_details_with_reasoning(content).strip()
-                if empty_answer and not upstream_error:
-                    error_message = "No answer was returned. Try enabling Web Search."
-                    log.warning(
-                        "Empty chat response: model=%r finish_reason=%r tool_calls=%r",
-                        metadata.get("selected_model_id") or form_data.get("model"),
-                        finish_reason,
-                        tool_calls,
-                    )
-                    data["error"] = {"message": error_message}
+                message_update = {"content": content}
+                empty_error = (
+                    None if upstream_error else get_empty_response_error(content)
+                )
+                if empty_error:
+                    log_empty_response(finish_reason, tool_calls)
+                    data["error"] = empty_error
+                    message_update["error"] = {
+                        "type": empty_error["type"],
+                        "content": empty_error["message"],
+                    }
 
-                if not ENABLE_REALTIME_CHAT_SAVE or (
-                    empty_answer and not upstream_error
-                ):
+                if not ENABLE_REALTIME_CHAT_SAVE or empty_error:
                     # Save message in the database
-                    message_update = {"content": content}
-                    if empty_answer and not upstream_error:
-                        message_update["error"] = {"content": error_message}
                     Chats.upsert_message_to_chat_by_id_and_message_id(
                         metadata["chat_id"],
                         metadata["message_id"],
