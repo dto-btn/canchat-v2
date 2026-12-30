@@ -58,6 +58,11 @@
 	import { generateOpenAIChatCompletion } from '$lib/apis/openai';
 	import { processWeb, processYoutubeVideo } from '$lib/apis/retrieval';
 	import { createOpenAITextStream } from '$lib/apis/streaming';
+	import {
+		blocksNextPrompt,
+		buildResponseError,
+		getChatErrorMessage
+	} from '$lib/utils/chat-errors';
 	import { getAndUpdateUserLocation, getUserSettings } from '$lib/apis/users';
 	import { chatCompleted, chatAction, generateMoACompletion, stopTask } from '$lib/apis';
 	import { getTools } from '$lib/apis/tools';
@@ -1303,7 +1308,7 @@
 			// Response not done
 			return;
 		}
-		if (messages.length != 0 && messages.at(-1).error) {
+		if (messages.length != 0 && blocksNextPrompt(messages.at(-1).error)) {
 			// Error in response
 			toast.error($i18n.t(`Oops! There was an error in the previous response.`));
 			return;
@@ -1810,33 +1815,14 @@
 	};
 
 	const handleOpenAIError = async (error: any, responseMessage: any) => {
-		let errorMessage = '';
-		let innerError: any;
+		console.error(error);
+		toast.error($i18n.t(getChatErrorMessage(error)));
 
-		if (error) {
-			innerError = error;
-		}
-
-		console.error(innerError);
-		if ('detail' in innerError) {
-			errorMessage = $i18n.t(String(innerError.detail));
-			toast.error(errorMessage);
-		} else if ('error' in innerError) {
-			if ('message' in innerError.error) {
-				errorMessage = $i18n.t(String(innerError.error.message));
-				toast.error(errorMessage);
-			} else {
-				errorMessage = $i18n.t(String(innerError.error));
-				toast.error(errorMessage);
-			}
-		} else if ('message' in innerError) {
-			errorMessage = $i18n.t(String(innerError.message));
-			toast.error(errorMessage);
-		}
-
-		responseMessage.error = {
-			content: $i18n.t(`Uh-oh! There was an issue with the response.`) + '\n' + errorMessage
-		};
+		responseMessage.error = buildResponseError(
+			error,
+			(key) => $i18n.t(key),
+			$i18n.t(`There was an issue with the response.`)
+		);
 		clearResponseTracking(responseMessage.id);
 		responseMessage.done = true;
 
@@ -1931,6 +1917,7 @@
 		if (history.currentId && history.messages[history.currentId].done == true) {
 			const responseMessage = history.messages[history.currentId];
 			responseMessage.done = false;
+			responseMessage.error = null;
 			await tick();
 
 			const model = $models

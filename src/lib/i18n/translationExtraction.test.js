@@ -14,4 +14,11 @@ describe('Svelte translation extraction', () => {
 		const keys = new JavascriptLexer().extract(source, path).map((entry) => entry.key);
 		expect(keys).toContain(key);
 	});
+
+	it('extracts the empty response error sent by the backend', () => {
+		const path = 'src/lib/components/chat/Messages/Error.svelte';
+		const source = readFileSync(path, 'utf8');
+		const keys = new JavascriptLexer().extract(source, path).map((entry) => entry.key);
+		expect(keys).toContain('No answer was returned. Try enabling Web Search.');
+	});
 });

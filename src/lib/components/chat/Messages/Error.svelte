@@ -7,7 +7,12 @@
 
 	export let content = '';
 
-	const translateIfKey = (text: string) => ($i18n.exists(text) ? $i18n.t(text) : text);
+	const translateIfKey = (text: string) => {
+		if (text === 'No answer was returned. Try enabling Web Search.') {
+			return $i18n.t('No answer was returned. Try enabling Web Search.');
+		}
+		return $i18n.exists(text) ? $i18n.t(text) : text;
+	};
 
 	const localizeErrorContent = (value: string) => {
 		const normalized = value.replace('Network Problem', $i18n.t('Network Problem'));

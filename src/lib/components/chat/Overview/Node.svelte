@@ -5,6 +5,7 @@
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
 
 	import ProfileImage from '../Messages/ProfileImage.svelte';
+	import { isEmptyResponseError } from '$lib/utils/chat-errors';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import Heart from '$lib/components/icons/Heart.svelte';
 
@@ -12,7 +13,7 @@
 		message: {
 			role: string;
 			content: string;
-			error?: { content?: string };
+			error?: { type?: string; content?: string };
 			favorite?: boolean;
 			model?: string;
 		};
@@ -24,6 +25,9 @@
 	export let data: NodeData | Record<string, unknown>;
 
 	$: nodeData = data as NodeData;
+	$: errorContent = isEmptyResponseError(nodeData?.message?.error)
+		? $i18n.t('No answer was returned. Try enabling Web Search.')
+		: nodeData?.message?.error?.content;
 	const toggleFavorite = () => {
 		nodeData.message.favorite = !nodeData.message.favorite;
 	};
@@ -33,7 +37,7 @@
 	class="px-4 py-3 shadow-md rounded-xl dark:bg-black bg-white border dark:border-gray-900 w-60 h-20 group"
 >
 	<Tooltip
-		content={nodeData?.message?.error ? nodeData.message.error.content : nodeData.message.content}
+		content={nodeData?.message?.error ? errorContent : nodeData.message.content}
 		class="w-full"
 		allowHTML={false}
 	>
@@ -52,7 +56,7 @@
 
 					{#if nodeData?.message?.error}
 						<div class="text-red-500 line-clamp-2 text-xs mt-0.5">
-							{nodeData.message.error.content}
+							{errorContent}
 						</div>
 					{:else}
 						<div class="text-gray-500 line-clamp-2 text-xs mt-0.5">{nodeData.message.content}</div>
@@ -92,7 +96,7 @@
 
 					{#if nodeData?.message?.error}
 						<div class="text-red-500 line-clamp-2 text-xs mt-0.5">
-							{nodeData.message.error.content}
+							{errorContent}
 						</div>
 					{:else}
 						<div class="text-gray-500 line-clamp-2 text-xs mt-0.5">{nodeData.message.content}</div>
