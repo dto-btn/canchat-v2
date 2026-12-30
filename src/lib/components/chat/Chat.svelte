@@ -1834,8 +1834,13 @@
 			toast.error(errorMessage);
 		}
 
+		const isEmptyAnswer =
+			innerError.error?.message === 'No answer was returned. Try enabling Web Search.';
+
 		responseMessage.error = {
-			content: $i18n.t(`Uh-oh! There was an issue with the response.`) + '\n' + errorMessage
+			content: isEmptyAnswer
+				? errorMessage
+				: $i18n.t(`There was an issue with the response.`) + '\n' + errorMessage
 		};
 		clearResponseTracking(responseMessage.id);
 		responseMessage.done = true;
